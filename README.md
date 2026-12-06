@@ -1,108 +1,98 @@
-# 🚀 RedMagic Control Center
+# Redmagic Control Center
 
-Root hardware and system control for the **RedMagic 10 Pro (NX789J)** running RedMagicOS.
+Root hardware and system control for the **RedMagic 10 Pro (NX789J)** on stock **RedMagicOS**.
 
----
+Controls the fan, LEDs, shoulder triggers, Magic Key and haptics as root, and tweaks system apps
+through an Xposed module. For Evolution X, use
+[Redmagic Tools](https://github.com/Gio470/Redmagic10Pro-tools-Evolution-X-).
 
-## ⚠️ Before you start
+## Before you start
 
-Built and tested against **one** phone, the RedMagic 10 Pro. On anything else the app tells you
-it's unsupported and holds the hardware tabs shut rather than guess.
+The app writes to hardware nodes as root and is tested on one phone, the RedMagic 10 Pro. Uninstalling does not undo system changes such as disabled packages or display density. Turn those off in the app first.
 
-Settings written to the system (disabled packages, display density, immersive state) outlive the
-app — uninstalling doesn't undo them. Use the app's own switches to revert instead.
+Don't run it together with Redmagic Tools. Both control the fan and the lights.
 
----
-
-## 📱 What's in it
+## Features
 
 ### Home
-A live dashboard: status strip (phone model, root, Xposed module), temperature and fan dials,
-processor load graph, memory.
 
-## Home Preview
-
-![Preview](./Screenshot_20261009_180302.jpg)
+- **Phone**: a 3D model of the phone, its fan turning and its lights lit as they are, beside live
+  temperature and fan dials.
+- **System status**: checks for a RedMagic 10 Pro, root access and the Xposed module.
+- **Processor**: load, a graph of recent readings, and each CPU cluster's clock.
+- **Memory**: RAM and swap.
 
 ### Hardware
-Each section has its own master switch and folds away when off.
 
-| Section | What it does |
-|---|---|
-| **Fan** | Speed 0–5, preset curves, automatic temperature-following mode |
-| **Magic Key** | Remaps the side slider to an app or shortcut |
-| **Triggers** | Shoulder triggers mapped to quick actions, with intent-unlock |
-| **Game trigger mapping** | Per-game L/R touch targets over the running game, with saved layouts |
-| **Haptics** | Trigger feedback strength |
-| **LED zones** | Fan ring, back logo and trigger lights colour/effect, live preview |
-| **Game Mode** | A hardware profile applied automatically per-game |
-| **Call lighting** | LED/fan behaviour for incoming and connected calls |
-| **Charging mode** | Fan and LED behaviour while plugged in |
-| **Display density** | Screen density override |
-
-## Hardware Preview
-
-![Preview](./Screenshot_20261009_180315.jpg)
+- **Fan**: speed 0–5, Quiet / Balanced / Turbo curves and automatic fan control.
+- **Magic Key**: slider actions such as camera, Game Space, sound mode, flashlight, voice recorder or an app.
+- **Triggers**: shoulder triggers as media and volume keys, with an optional tap-to-unlock.
+- **Game trigger mapping**: per-game L/R touch targets for portrait and landscape, with single touch, long press and rapid fire. Uses RedMagicOS's own trigger service.
+- **Haptics**: trigger feedback strength.
+- **Fan LED / Logo LED / Trigger LED**: colours and animations, previewed live.
+- **Game Mode**: fan and LED settings applied while a chosen game is open.
+- **Call lighting**: LEDs for incoming and connected calls; can pause the fan.
+- **Charging mode**: fan and LED behaviour while plugged in.
 
 ### Software
-Everything this app changes about *other* software.
 
-**Needs the Xposed module** — floating window tweaks, global icon pack (with a root-only
-mono-icon switch), GameAssist/GameSpace tweaks, Volume Step Control, Launcher recents.
+- **System theme**: recolours the whole phone's Material You palette.
+- **Display density**: change screen density; reverts unless you confirm.
+- **Optimization**: Cache Cleaner and GMS Optimizer.
+- **Block system updates**: keeps ZTE's updater from removing root.
 
-**Needs only root** — System theme (recolours the whole phone's Material You palette, ported
-from ColorBlendr), Performance mods (cache cleaner + GMS Optimizer), Block system updates.
+### Xposed module
 
-## Software Preview
+- **Floating windows**: fixes and a limit for small windows.
+- **Icon pack**: one icon pack everywhere, with a root-only switch for the launcher's mono icons.
+- **GameAssist**: tweaks for RedMagic's game space.
+- **Volume Step Control**: volume steps per button press.
+- **Launcher recents**: hides a launcher's home card in recents.
 
-![Preview](./Screenshot_20261009_180326.jpg)
+To turn it on:
+
+1. Install the app.
+2. Enable **RedMagic Control** in LSPosed, with the default scope.
+3. Reboot. The hooks install at boot and can't be added later.
+
+The System status card shows whether the module loaded this boot.
 
 ### Settings
-Theme mode, Material You colour, pure black, docked vs. floating nav bar, a **Glass playground**
-to tune the bottom bar's blur/tint/depth, card appearance (blur + connect toggle), background
-animations, °C/°F, per-feature refresh intervals, and a diagnostics log.
 
-## Settings Preview
+Theme, dynamic or custom colour, pure black, motion, edge blur, docked or floating navigation bar,
+the liquid-glass bar with Dynamic tint and its playground, card blur, connected cards, coloured
+cards, background animations, interface sounds in eight styles, touch vibration, °C/°F,
+diagnostics, refresh intervals, the setup guide and an About page with credits.
 
-![Preview](./Screenshot_20261009_181304.jpg)
+## Screenshots
 
----
+From 1.0.0. The look has changed since.
 
-## 🧩 The Xposed module
+<p align="center">
+  <img src="Screenshot_20261009_180302.jpg" width="19%" alt="Home" />
+  <img src="Screenshot_20261009_180315.jpg" width="19%" alt="Hardware" />
+  <img src="Screenshot_20261009_180326.jpg" width="19%" alt="Software" />
+  <img src="Screenshot_20261009_181304.jpg" width="19%" alt="Settings" />
+  <img src="Screenshot_20261009_181812.jpg" width="19%" alt="Xposed" />
+</p>
 
-1. Install the app
-2. Enable **Redmagic Control Center** in LSPosed, with the default scope
-3. **Reboot** — hooks install once at boot and can't be added later
+## Credits
 
-Home's status strip reports whether the module loaded *this* boot.
-
-## Xposed Preview
-
-![Preview](./Screenshot_20261009_181812.jpg)
-
----
-
-## 🙏 Credits
-
-| Project | What came from it |
-|---|---|
-| [austineyoung2000/Redmagic-Control-Center](https://github.com/austineyoung2000/Redmagic-Control-Center) | The OG project that made this possible |
-| [austineyoung2000/Redmagic-11-Toolbox](https://github.com/austineyoung2000/Redmagic-11-Toolbox) | Native Touch-Game-Key mapping, profile storage, vendor behavior |
-| [Gio470/FixRedMagicWindow](https://github.com/Gio470/FixRedMagicWindow) | The floating-window hooks |
-| [RichardLuo0/global-icon-pack-android](https://github.com/RichardLuo0/global-icon-pack-android) | The global icon pack |
-| [RohitKushvaha01/TaskManager](https://github.com/RohitKushvaha01/TaskManager) | Processor and memory readings |
-| [Mahmud0808/ColorBlendr](https://github.com/Mahmud0808/ColorBlendr) | System theme's recolouring |
-| [khanhnguyen9872/NubiaToolkit](https://github.com/khanhnguyen9872/NubiaToolkit) | Hardware node reference |
-| [Gio470/NPatch](https://github.com/Gio470/NPatch) · [MorpheApp/morphe-manager](https://github.com/MorpheApp/morphe-manager) · [alesimula/Murine-launcher](https://github.com/alesimula/Murine-launcher) | UI patterns |
-| [sameerasw/essentials](https://github.com/sameerasw/essentials) | Edge blur and the floating back bar |
-| [Rouyashiki/YukiSU](https://github.com/Rouyashiki/YukiSU) | Motion intensity presets |
-| [ReSukiSU/ReSukiSU](https://github.com/ReSukiSU/ReSukiSU) | Key point slider and card style (GPL-3.0) |
-| [Mahmud0808/Iconify](https://github.com/Mahmud0808/Iconify) | Model for Settings and the setup guide |
-| [Colorata/WallMan](https://gitlab.com/colorata/wallman) | Idea for the tilting icon |
-| [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome) | Every icon in the app (CC BY 4.0, font SIL OFL 1.1; licence ships in the APK) |
-| [REDMAGIC wallpapers](https://global.redmagic.gg/blogs/news/get-all-your-redmagic-wallpapers) | The picture on the 3D phone's screen. It belongs to REDMAGIC and is not under this project's licence. |
-
----
+- **[austineyoung2000/Redmagic-Control-Center](https://github.com/austineyoung2000/Redmagic-Control-Center)**: the original project this grew from.
+- **[austineyoung2000/Redmagic-11-Toolbox](https://github.com/austineyoung2000/Redmagic-11-Toolbox)**: game trigger mapping, profile storage and vendor behaviour.
+- **[Gio470/FixRedMagicWindow](https://github.com/Gio470/FixRedMagicWindow)**: the floating window hooks.
+- **[RichardLuo0/global-icon-pack-android](https://github.com/RichardLuo0/global-icon-pack-android)**: the global icon pack.
+- **[Mahmud0808/ColorBlendr](https://github.com/Mahmud0808/ColorBlendr)**: system theme recolouring.
+- **[RohitKushvaha01/TaskManager](https://github.com/RohitKushvaha01/TaskManager)**: processor and memory readings.
+- **[sameerasw/essentials](https://github.com/sameerasw/essentials)**: edge blur and the floating back bar.
+- **[Rouyashiki/YukiSU](https://github.com/Rouyashiki/YukiSU)**: motion intensity presets.
+- **[khanhnguyen9872/NubiaToolkit](https://github.com/khanhnguyen9872/NubiaToolkit)**: hardware node reference.
+- **[MorpheApp/morphe-manager](https://github.com/MorpheApp/morphe-manager) · [alesimula/Murine-launcher](https://github.com/alesimula/Murine-launcher) · [Gio470/NPatch](https://github.com/Gio470/NPatch)**: UI patterns, background animations, the card drawer and the glass bottom bar.
+- **[ReSukiSU/ReSukiSU](https://github.com/ReSukiSU/ReSukiSU)**: the key point slider and card style (GPL-3.0).
+- **[Mahmud0808/Iconify](https://github.com/Mahmud0808/Iconify)**: the model for Settings and the setup guide.
+- **[Colorata/WallMan](https://gitlab.com/colorata/wallman)**: the idea for the tilting icon.
+- **[Font Awesome Free](https://github.com/FortAwesome/Font-Awesome)**: icons (CC BY 4.0, font SIL OFL 1.1; licence ships in the APK).
+- **[REDMAGIC wallpapers](https://global.redmagic.gg/blogs/news/get-all-your-redmagic-wallpapers)**: the picture on the 3D phone's screen. It belongs to REDMAGIC and is not under this project's licence.
 
 ## Changelog
 
