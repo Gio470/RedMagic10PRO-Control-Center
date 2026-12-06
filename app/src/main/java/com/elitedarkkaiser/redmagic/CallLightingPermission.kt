@@ -18,6 +18,12 @@ import androidx.core.content.ContextCompat
  */
 object CallLightingPermission {
 
+    /** An Activity that can get it: with root where the app has root, or by asking the user. */
+    interface Host {
+        /** [onResult] is told on the main thread whether the app holds it now. */
+        fun requestPhoneState(onResult: (Boolean) -> Unit)
+    }
+
     const val PERMISSION: String = Manifest.permission.READ_PHONE_STATE
 
     fun granted(context: Context): Boolean =

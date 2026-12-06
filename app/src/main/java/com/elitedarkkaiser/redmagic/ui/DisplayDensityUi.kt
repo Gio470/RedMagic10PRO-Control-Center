@@ -26,7 +26,7 @@ object DisplayDensityUi {
     /** Long enough to judge the change, short enough to be bearable when it went badly. */
     private const val CONFIRM_SECONDS = 12
 
-    fun card(activity: Activity, deps: HardwareTabDeps): LinearLayout {
+    fun card(activity: Activity): SwitchSection {
         val m3 = M3(activity)
 
         // The master switch stands for "use a density of my own": off puts the panel's own back
@@ -62,7 +62,7 @@ object DisplayDensityUi {
         card = m3.sectionWithSwitch(
             "Display density", masterSwitch,
             glyph = Icons.DENSITY,
-            supporting = "How large everything on screen is drawn"
+            supporting = "Make everything on screen bigger or smaller"
         )
         // Starts closed: whether a density override is in force isn't known until the read below
         // lands, and opening only to fold shut again reads worse than the other way round.
@@ -70,6 +70,7 @@ object DisplayDensityUi {
 
         val physicalValue = TextView(activity)
         val currentValue = TextView(activity)
+        val preview = DisplayDensityPreview(activity)
         lateinit var slider: ComposeSlider
         lateinit var chosenLabel: TextView
 
@@ -85,6 +86,7 @@ object DisplayDensityUi {
             val dpi = chosenDpi()
             val percent = if (state.physical > 0) dpi * 100 / state.physical else 100
             chosenLabel.text = "$dpi dpi  ·  $percent%"
+            preview.showDensity(dpi)
         }
 
         fun renderState() {
@@ -98,6 +100,17 @@ object DisplayDensityUi {
             slider.value = state.current.toFloat()
             renderChosen()
         }
+
+        card.addView(m3.block("App preview", Icons.PREVIEW).apply {
+            addView(preview, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(TextView(activity).apply {
+                text = "Preview the size before applying it."
+                m3.styleText(this, M3.Type.bodySmall, m3.onSurfaceVariant)
+                setPadding(0, m3.dp(12), 0, 0)
+            })
+        })
 
         card.addView(m3.block().apply {
             addView(valueRow(activity, m3, "Panel density", physicalValue))
@@ -173,7 +186,7 @@ object DisplayDensityUi {
                     applying = false
                     if (!ok) {
                         DisplayDensity.confirmInProgress = false
-                        Toast.makeText(activity, "Could not change density", Toast.LENGTH_SHORT).show()
+                        UiToast.error(activity, "Couldn't change the density. Check root access.")
                         return@runOnUiThread
                     }
                     showConfirmation(activity, previous) { refresh() }
@@ -183,7 +196,7 @@ object DisplayDensityUi {
 
         card.addView(m3.row(
             title = "Apply density",
-            supporting = "Asks to keep it, and puts it back if you don't answer",
+            supporting = "Reverts if you don't confirm",
             glyph = Icons.CHECK,
             onClick = { applyDensity() }
         ))
@@ -217,6 +230,10 @@ object DisplayDensityUi {
                 activity.runOnUiThread {
                     DisplayDensity.confirmInProgress = false
                     runCatching { dialog.dismiss() }
+                    // The dialog was the only thing saying what happened, and it has just closed.
+                    // Shown before the recreate below; a toast outlives the Activity that posted it.
+                    if (keep) UiToast.success(activity, "Display density kept")
+                    else UiToast.info(activity, "Display density restored")
                     onSettled()
                     // Rebuild at the density now in force: the activity declares density changes
                     // as handled, so nothing else would resize the UI it drew at the old scale.
@@ -232,12 +249,12 @@ object DisplayDensityUi {
             addView(M3Dialog.title(activity, "Keep this density?"))
             addView(M3Dialog.body(
                 activity,
-                "If you don't confirm, it goes back on its own."
+                "It will revert if you don't confirm."
             ))
             addView(M3Dialog.buttonRow(activity, undoButton, keepButton))
         }
 
-        dialog = M3Dialog.show(activity, panel, cancelable = false)
+        dialog = M3Dialog.drawer(activity, panel, cancelable = false)
 
         val tick = object : Runnable {
             override fun run() {
@@ -266,3 +283,4 @@ object DisplayDensityUi {
             addView(value)
         }
 }
+

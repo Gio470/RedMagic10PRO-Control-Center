@@ -64,7 +64,7 @@ internal object FreshInstallDefaults {
         },
         "triggers" to { HardwareController.disableTriggers() },
         "magic_key" to {
-            MasterSwitches.setLastMagicKeyMode(context, MagicKeyActions.readModeLabel())
+            MasterSwitches.setLastMagicKeyMode(context, MagicKeyActions.readModeLabel(context))
             HardwareController.disableSliderSystemHandling()
         },
         "density" to {

@@ -16,17 +16,6 @@ import java.util.Locale
 /**
  * Picking the colour the whole palette is generated from, ported from Gio470/Bus-tracker's
  * PaletteDialog.
- *
- * Upstream is a Compose AlertDialog with a wheel tab and an RGB-slider tab. This keeps the wheel
- * (see [ColorWheelView]) and the hex field, drops the RGB sliders for a row of presets, and is a
- * bottom sheet like every other dialog in this app -- three sliders that set the same thing the
- * wheel already sets is a second way to do one job, where a preset row is the fast path the wheel
- * does not give you.
- *
- * What is picked is a *seed*, not the accent itself: Material derives every tonal role from it, so
- * the colour that ends up on screen is a tone of what was chosen rather than the exact value. The
- * dialog says so, because picking a dark navy and getting a light blue accent otherwise reads as
- * the picker being broken.
  */
 object ColorPaletteDialog {
 
@@ -126,11 +115,10 @@ object ColorPaletteDialog {
             }
         })
 
-        val styleGroup = ValueButtonGroup(
+        val styleGroup = ChoiceGroup(
             context = activity,
-            entries = Palette.Style.entries.map { it.label to it },
+            choices = Palette.Style.entries.map { Choice(it.label, it) },
             selected = style,
-            maxItemsInEachRow = 4,
             onSelect = { picked ->
                 style = picked
                 renderSwatch()
@@ -176,9 +164,7 @@ object ColorPaletteDialog {
             })
             addView(M3Dialog.body(
                 activity,
-                "The palette is generated from this colour. The left swatch is what you pick; the " +
-                    "right one is the accent it produces. Auto holds a hand-picked colour at its " +
-                    "own saturation and mutes a wallpaper one, the way the system does."
+                "Left: the colour you picked. Right: the accent colour it creates."
             ))
             // Fixed and centred rather than full width: the view squares itself to whatever width
             // it is given, so MATCH_PARENT made it as tall as the sheet was wide.

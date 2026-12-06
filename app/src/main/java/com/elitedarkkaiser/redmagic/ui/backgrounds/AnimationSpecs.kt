@@ -92,7 +92,6 @@ fun rememberAnimatedTime(speedMultiplier: Float): State<Float> {
     return time
 }
 
-
 /**
  * Fires [onCompleted] exactly once when [patchingCompleted] flips to true.
  * Named with uppercase as required by Compose convention for Unit-returning Composables.

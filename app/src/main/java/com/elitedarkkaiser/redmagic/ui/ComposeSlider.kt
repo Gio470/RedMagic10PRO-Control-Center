@@ -19,22 +19,6 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
  * so this app's hand-drawn tab screens can drop one in exactly where a hand-styled SeekBar used
  * to sit -- replacing M3.styleSlider's custom-drawn track and thumb entirely, this app no longer
  * draws its own slider, it hosts the library's.
- *
- * Colours are pulled from [M3] so it follows the same Material You palette as everything else, and
- * are read fresh on every recomposition rather than cached, so a Pure Black toggle -- which rebuilds
- * whichever tab holds this slider from scratch (see MainActivity.refreshTabColors) -- gets a
- * genuinely fresh instance rather than one still reading colours from before the toggle.
- *
- * [onValueChange] and [onValueChangeFinished] only ever fire from a real user drag or tap. Unlike
- * the old SeekBar's onProgressChanged(fromUser), assigning [value] here programmatically (syncing
- * to hardware- or storage-read state, restoring a saved profile) never triggers either one, since
- * Slider's plain (value, onValueChange) overload only calls onValueChange from its own internal
- * gesture handling -- never merely because the value parameter it was given changed. Callers that
- * used to need an explicit `if (fromUser)` guard don't need one any more.
- *
- * [onValueRendered], in contrast, fires for a change from *either* source -- it exists purely for
- * keeping a plain-View label in sync with whatever [value] currently is, which is safe to do
- * redundantly and needs to stay correct even when [value] is set from outside a drag.
  */
 class ComposeSlider(
     context: Context,
@@ -74,6 +58,8 @@ class ComposeSlider(
         get() = enabledState.value
         set(newValue) { enabledState.value = newValue }
 
+    private val ticker = UiSounds.SliderTicker(context) { view }
+
     val view: View = ComposeView(context).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
@@ -87,13 +73,17 @@ class ComposeSlider(
                     value = current,
                     onValueChange = { newValue ->
                         valueState.floatValue = newValue
+                        ticker.onValue(newValue, rangeState.value, stepsState.value)
                         onValueChange(newValue)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = enabledState.value,
                     valueRange = range,
                     steps = stepsState.value,
-                    onValueChangeFinished = { onValueChangeFinished(valueState.floatValue) },
+                    onValueChangeFinished = {
+                        ticker.reset()
+                        onValueChangeFinished(valueState.floatValue)
+                    },
                     colors = SliderDefaults.colors().copy(
                         thumbColor = Color(m3.primary),
                         activeTrackColor = Color(m3.primary),

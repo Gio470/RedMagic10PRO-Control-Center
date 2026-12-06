@@ -407,7 +407,6 @@ private fun KeyPointSliderColors.tickColorCompat(enabled: Boolean, active: Boole
     }
 }
 
-
 /**
  * [KeyPointSlider] in a ComposeView, coloured from [M3] the way ReSukiSU's keyPointSliderColors()
  * colours it from its MaterialTheme.
@@ -420,6 +419,7 @@ class KeyPointSliderView(
     private val onValueChangeFinished: (Float) -> Unit = {}
 ) {
     private val valueState = androidx.compose.runtime.mutableFloatStateOf(initialValue)
+    private val ticker = UiSounds.SliderTicker(context) { view }
 
     val view: android.view.View = androidx.compose.ui.platform.ComposeView(context).apply {
         setViewCompositionStrategy(
@@ -437,9 +437,13 @@ class KeyPointSliderView(
                 value = shown,
                 onValueChange = { v ->
                     valueState.floatValue = v
+                    ticker.onValue(v, 0f..1f)
                     onValueChange(v)
                 },
-                onValueChangeFinished = { onValueChangeFinished(valueState.floatValue) },
+                onValueChangeFinished = {
+                    ticker.reset()
+                    onValueChangeFinished(valueState.floatValue)
+                },
                 valueRange = 0f..1f,
                 keyPoints = keyPoints,
                 colors = KeyPointSliderColors(

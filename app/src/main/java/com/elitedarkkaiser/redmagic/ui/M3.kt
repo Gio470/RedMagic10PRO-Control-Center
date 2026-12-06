@@ -3,7 +3,6 @@ package com.elitedarkkaiser.redmagic.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
-import kotlin.math.abs
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -19,19 +18,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.R.attr as MaterialAttr
 import kotlin.math.roundToInt
 
-/**
- * Material 3 Expressive design system for the app's hand-drawn Views.
- *
- * Colors are the real M3 tonal roles, read off the Activity theme — which RedMagicApplication has
- * already recolored from the wallpaper on Android 12+ — so the whole app follows Material You.
- * The hex values are only a fallback for an unresolved attribute.
- *
- * Every other token here -- [Shape], [Type], [Motion], [Space] and the component metrics -- is the
- * published M3 value, not a tuning of it: the numbers are the ones the Material 3 skill
- * (hamen/material-3-skill) documents and the Compose Material3 token tables carry. Where the app
- * needs something the spec leaves open, the choice is made *from* these tokens rather than beside
- * them, and says so where it is made.
- */
+/** Material 3 Expressive design system for the app's hand-drawn Views. */
 class M3(private val context: Context) {
 
     /**
@@ -54,14 +41,6 @@ class M3(private val context: Context) {
     /**
      * [primary] with a floor under its chroma, for the one place a *readable* accent matters more
      * than an exact tonal role: the bottom bar's selected tab.
-     *
-     * A tonal-spot primary in dark mode is a tone-80 pastel -- around #A3C9FE off this app's own
-     * seed -- and onSurface is a tone-90 near-white. Those are two pale colours a couple of steps
-     * apart in lightness, which at 11sp over a blurred bar reads as no difference at all, and a
-     * bar whose selected tab does not look selected is the complaint that produced this. Pushing
-     * chroma up and tone down turns the accent into an obviously coloured thing while leaving its
-     * hue -- and so the palette's identity -- alone. Hct.from clamps to what sRGB can actually
-     * hold at that tone, so this asks for more chroma than it can get and takes what it gets.
      */
     val primaryVivid: Int
         get() {
@@ -105,7 +84,18 @@ class M3(private val context: Context) {
      * items are drawn (PreferenceContainer's default containerColor).
      */
     val rowSurface: Int
-        get() = surfaceContainerHigh
+        get() = if (CardStyle.tinted) tintedSurface else surfaceContainerHigh
+
+    /** A well inside a page: the top of the tonal ladder, or the card tint when every card is coloured. */
+    val wellSurface: Int
+        get() = if (CardStyle.tinted) tintedSurface else surfaceContainerHighest
+
+    /** Home's live cards: the accent container at 70% over surfaceContainerHigh, blurred like any card. */
+    val tintedSurface: Int
+        get() = androidx.core.graphics.ColorUtils.compositeColors(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(primaryContainer, (255 * 0.7f).toInt()),
+            surfaceContainerHigh
+        )
     val onSurface: Int get() = color(MaterialAttr.colorOnSurface, "#E8EEF7")
     val onSurfaceVariant: Int get() = color(MaterialAttr.colorOnSurfaceVariant, "#C0C8D4")
     val outline: Int get() = color(MaterialAttr.colorOutline, "#8B95A5")
@@ -123,29 +113,15 @@ class M3(private val context: Context) {
     val inverseOnSurface: Int get() = color(MaterialAttr.colorOnSurfaceInverse, "#2B3038")
     val inversePrimary: Int get() = color(MaterialAttr.colorPrimaryInverse, "#3A5F8F")
 
-    /**
-     * The M3 corner scale, in dp -- the published values, extended by the three Expressive steps.
-     *
-     * Which step a component takes follows the skill's component mapping: buttons, chips' pills,
-     * switches and badges are [full]; cards (and so the row groups, which are a card split into
-     * segments) are [medium]; the FAB is [large]; dialogs and sheets are [extraLarge]; text fields
-     * and menus are [small] or, for a filled field's top edge, [extraSmall].
-     *
-     * This used to be a retuned copy of the scale (12/16/20 where M3 runs 8/12/16, 24 for cards)
-     * taken from another app's look. Every size moved down to the spec at once, so relative
-     * relationships between components -- a chip rounder than its card, a card rounder than its
-     * segments -- are the ones the spec intends rather than the ones the retuning happened to keep.
-     */
+    /** The M3 corner sizes used by the app, in dp. */
     object Shape {
         const val none = 0
         const val extraSmall = 4
         const val small = 8
         const val medium = 12
         const val large = 16
-        const val largeIncreased = 20
         const val extraLarge = 28
-        const val extraLargeIncreased = 32
-        const val extraExtraLarge = 48
+
         const val full = 999
     }
 
@@ -161,7 +137,6 @@ class M3(private val context: Context) {
         const val md = 16
         const val lg = 24
         const val xl = 32
-        const val xxl = 48
     }
 
     /**
@@ -172,12 +147,14 @@ class M3(private val context: Context) {
         /** Minimum touch target, whatever the visual size of the control. */
         const val touchTarget = 48
 
+        /** The shaped container a leading icon sits in. */
+        const val iconBox = 40
+
         /** List item: container heights by line count, leading/trailing inset, avatar size. */
         const val listOneLine = 56
         const val listTwoLine = 72
-        const val listThreeLine = 88
+
         const val listInset = 16
-        const val listAvatar = 40
 
         /** The gap between the segments of a connected group (Expressive connected button group). */
         const val connectedGap = 2
@@ -204,27 +181,6 @@ class M3(private val context: Context) {
     }
 
     /**
-     * An icon chip's fill and glyph, as one of the scheme's accent container pairs.
-     *
-     * M3 gives a list item's leading avatar the primary container and its content the matching
-     * on-colour. A settings screen where every row wore the same chip would lose what the chips are
-     * for -- telling rows apart at a glance -- so the row's own title picks one of the three accent
-     * pairs instead: still only colours the scheme defines, and only ever in their intended pairs,
-     * which is what keeps the glyph legible under every palette, contrast level and theme. It
-     * replaces a hue rotated off the secondary container, which was a colour the scheme never
-     * produced and so needed its own contrast search to stay readable.
-     */
-    private fun chipPair(key: String): Pair<Int, Int> = when (abs(key.hashCode()) % 3) {
-        0 -> primaryContainer to onPrimaryContainer
-        1 -> secondaryContainer to onSecondaryContainer
-        else -> tertiaryContainer to onTertiaryContainer
-    }
-
-    fun chipFillFor(key: String): Int = chipPair(key).first
-
-    fun chipIconFor(key: String): Int = chipPair(key).second
-
-    /**
      * One role of the M3 type scale: its size, line height and tracking, in sp, and whether it is
      * set in the medium (500) weight. Values are the skill's baseline type-scale table.
      */
@@ -239,11 +195,7 @@ class M3(private val context: Context) {
 
     /** The M3 baseline type scale. */
     object Type {
-        val displayLarge = TypeStyle(57f, 64f, -0.25f, false)
-        val displayMedium = TypeStyle(45f, 52f, 0f, false)
-        val displaySmall = TypeStyle(36f, 44f, 0f, false)
         val headlineLarge = TypeStyle(32f, 40f, 0f, false, weight = 600)
-        val headlineMedium = TypeStyle(28f, 36f, 0f, false)
         val headlineSmall = TypeStyle(24f, 32f, 0f, false, weight = 600)
         val titleLarge = TypeStyle(22f, 28f, 0f, false, weight = 600)
         val titleMedium = TypeStyle(16f, 24f, 0.1f, true, weight = 600)
@@ -265,15 +217,10 @@ class M3(private val context: Context) {
      * screen while it changes takes [emphasized] over [long2].
      */
     object Motion {
-        const val short1 = 50L
-        const val short2 = 100L
-        const val short3 = 150L
         const val short4 = 200L
-        const val medium1 = 250L
-        const val medium2 = 300L
-        const val medium3 = 350L
+
         const val medium4 = 400L
-        const val long1 = 450L
+
         const val long2 = 500L
 
         val emphasized: android.view.animation.Interpolator
@@ -284,18 +231,10 @@ class M3(private val context: Context) {
             get() = android.view.animation.PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
         val standard: android.view.animation.Interpolator
             get() = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
-        val standardDecelerate: android.view.animation.Interpolator
-            get() = android.view.animation.PathInterpolator(0f, 0f, 0f, 1f)
-        val standardAccelerate: android.view.animation.Interpolator
-            get() = android.view.animation.PathInterpolator(0.3f, 0f, 1f, 1f)
 
         /** Expressive motion scheme, fast spatial spring: presses and small movements. */
         const val springFastSpatialDamping = 0.6f
         const val springFastSpatialStiffness = 800f
-
-        /** Expressive motion scheme, default spatial spring: larger movements. */
-        const val springDefaultSpatialDamping = 0.8f
-        const val springDefaultSpatialStiffness = 380f
     }
 
     fun dp(value: Int): Int =
@@ -304,12 +243,6 @@ class M3(private val context: Context) {
     /**
      * How much further in than the compact window's 16dp margin a screen's content should sit at
      * the current window width, in px.
-     *
-     * Zero on a phone held upright. From the medium window class up (600dp) M3's margin is 24dp,
-     * and past that the content column stops growing at [MAX_CONTENT_DP] and centres, so a phone
-     * turned sideways -- or a tablet -- gets a readable column rather than rows stretched edge to
-     * edge. Read from the configuration rather than cached, so a screen that re-applies its
-     * insets after a rotation picks up the new width.
      */
     fun extraGutterPx(): Int {
         val widthDp = context.resources.configuration.screenWidthDp
@@ -332,9 +265,8 @@ class M3(private val context: Context) {
         const val MEDIUM_WINDOW_DP = 600
         const val MAX_CONTENT_DP = 840
 
-        /** A leading icon's glyph, and the 24dp box it sits in. */
-        const val CHIP_GLYPH_SP = 19f
-        const val ICON_BOX_DP = 24
+        /** A leading icon's glyph size. */
+        const val CHIP_GLYPH_SP = 18f
 
         /** The two weights the M3 type scale uses. Built once; typefaces are process-wide. */
         val REGULAR: android.graphics.Typeface by lazy {
@@ -420,35 +352,9 @@ class M3(private val context: Context) {
      * spring-based, so presses settle with a little overshoot rather than easing to a stop -- on
      * the Expressive scheme's fast spatial spring, the one it assigns to small, direct movements.
      */
-    fun springPress(view: View, pressedScale: Float = 0.94f) {
-        fun spring(property: androidx.dynamicanimation.animation.DynamicAnimation.ViewProperty) =
-            SpringAnimation(view, property).apply {
-                spring = SpringForce().apply {
-                    // Iconify's bounceClick: medium-bouncy, low stiffness.
-                    dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
-                    stiffness = SpringForce.STIFFNESS_LOW
-                }
-            }
-
-        val scaleX = spring(SpringAnimation.SCALE_X)
-        val scaleY = spring(SpringAnimation.SCALE_Y)
-
-        view.setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    scaleX.animateToFinalPosition(pressedScale)
-                    scaleY.animateToFinalPosition(pressedScale)
-                }
-                android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> {
-                    scaleX.animateToFinalPosition(1f)
-                    scaleY.animateToFinalPosition(1f)
-                }
-            }
-            // Never consume: the view's own click/ripple handling must still run.
-            false
-        }
-    }
+    fun springPress(view: View, pressedScale: Float = 0.94f) =
+        // Spring values come from Settings' motion intensity on every touch; see [MotionPrefs].
+        MotionPrefs.bindScalePress(view, baseScale = pressedScale)
 
     /** The five M3 button types, highest emphasis first, plus the tonal error variant. */
     enum class ButtonKind { Filled, Tonal, Outlined, Text, Danger }
@@ -456,18 +362,7 @@ class M3(private val context: Context) {
     /** The Expressive button sizes this app uses: small (the default, 40dp) and medium (56dp). */
     enum class ButtonSize { Small, Medium }
 
-    /**
-     * An M3 button, built to the spec in one place so every screen's buttons agree.
-     *
-     * The container is [Metrics.buttonSmall] or [Metrics.buttonMedium] tall and fully round, with
-     * the label on labelLarge (small) or titleMedium (medium), as the Compose button picks its text
-     * style from its height. A small button's container is drawn inset inside a view that is still
-     * [Metrics.touchTarget] tall, so the 40dp shape keeps the 48dp target the spec requires.
-     *
-     * The press is the Expressive shape morph -- the full round corners tighten to the size's
-     * pressed shape (small for a small button, medium for a medium one) on the fast spatial spring,
-     * and spring back on release -- rather than a scale, which M3 does not use on buttons.
-     */
+    /** An M3 button, built to the spec in one place so every screen's buttons agree. */
     fun button(
         label: String,
         kind: ButtonKind,
@@ -519,7 +414,11 @@ class M3(private val context: Context) {
         setPadding(dp(horizontal), dp(insetDp), dp(horizontal), dp(insetDp))
 
         morphOnPress(this, listOf(content, mask), restRadius, pressedRadius)
-        if (onClick != null) setOnClickListener { onClick() }
+        if (onClick != null) setOnClickListener { v ->
+            UiSounds.play(context, UiSounds.Sound.CLICK)
+            UiHaptics.perform(v, UiHaptics.Kind.TAP)
+            onClick()
+        }
     }
 
     /**
@@ -540,11 +439,18 @@ class M3(private val context: Context) {
                 view.invalidate()
             }
         }
+        fun snap(value: Float) {
+            holder.value = value
+            shapes.forEach { it.cornerRadius = value.coerceIn(0f, restPx) }
+            view.invalidate()
+        }
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> animation.animateToFinalPosition(pressedPx)
+                android.view.MotionEvent.ACTION_DOWN -> MotionPrefs.animate(view.context, animation,
+                    MotionPrefs.Role.Button, pressing = true, target = pressedPx, snap = ::snap)
                 android.view.MotionEvent.ACTION_UP,
-                android.view.MotionEvent.ACTION_CANCEL -> animation.animateToFinalPosition(restPx)
+                android.view.MotionEvent.ACTION_CANCEL -> MotionPrefs.animate(view.context, animation,
+                    MotionPrefs.Role.Button, pressing = false, target = restPx, snap = ::snap)
             }
             // Never consume: the view's own click/ripple handling must still run.
             false
@@ -601,10 +507,6 @@ class M3(private val context: Context) {
      * text, and whatever control belongs on the right — separated from it by a hairline rule when
      * the row is tappable in its own right, which is how that app signals the two do different
      * things.
-     *
-     * Rows are their own rounded surfaces stacked with a small gap, rather than sub-sections of
-     * one large card. That grouping is the reference app's most recognisable trait, so it is the
-     * one thing worth copying exactly.
      */
     fun row(
         title: String,
@@ -616,8 +518,6 @@ class M3(private val context: Context) {
         divided: Boolean = false,
         onClick: (() -> Unit)? = null
     ): LinearLayout {
-        val iconKey = title
-
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -629,7 +529,10 @@ class M3(private val context: Context) {
             // The M3 list item: 16dp in from either edge, and at least the container height the
             // spec gives its line count -- 56 for a headline alone, 72 once a supporting line joins
             // it. Longer supporting text grows past that on its own.
-            setPadding(dp(Metrics.listInset), dp(14), dp(Metrics.listInset), dp(14))
+            // A shaped icon is taller than a line of text, so the row trims its own padding to
+            // keep one-line rows near the 56dp list height.
+            val vertical = if (glyph != null) 8 else 14
+            setPadding(dp(Metrics.listInset), dp(vertical), dp(Metrics.listInset), dp(vertical))
             minimumHeight = dp(
                 if (supporting != null || supportingView != null) Metrics.listTwoLine
                 else Metrics.listOneLine
@@ -643,13 +546,35 @@ class M3(private val context: Context) {
 
             if (onClick != null) {
                 isClickable = true
-                setOnClickListener { onClick() }
+                setOnClickListener { v ->
+                    val rowSwitch = trailing as? com.google.android.material.materialswitch.MaterialSwitch
+                    if (rowSwitch == null) {
+                        // Before the action, so a page it opens can cut the click short rather
+                        // than have the click land on top of the page sound.
+                        UiSounds.play(context, UiSounds.Sound.CLICK)
+                        UiHaptics.perform(v, UiHaptics.Kind.TAP)
+                        onClick()
+                        return@setOnClickListener
+                    }
+                    // A row whose tap flips its own switch sounds like the switch, not a tap. After
+                    // the action, since only then is it known whether the switch moved.
+                    val before = rowSwitch.isChecked
+                    onClick()
+                    if (rowSwitch.isChecked != before) {
+                        UiSounds.play(context, UiSounds.Sound.switch(rowSwitch.isChecked))
+                        UiHaptics.perform(v,
+                            if (rowSwitch.isChecked) UiHaptics.Kind.TOGGLE_ON else UiHaptics.Kind.TOGGLE_OFF)
+                    } else {
+                        UiSounds.play(context, UiSounds.Sound.CLICK)
+                        UiHaptics.perform(v, UiHaptics.Kind.TAP)
+                    }
+                }
                 springPress(this, pressedScale = 0.985f)
             }
 
             if (glyph != null) {
-                addView(iconChip(glyph, iconKey),
-                    LinearLayout.LayoutParams(dp(ICON_BOX_DP), dp(ICON_BOX_DP))
+                addView(iconChip(glyph),
+                    LinearLayout.LayoutParams(dp(Metrics.iconBox), dp(Metrics.iconBox))
                         .apply { marginEnd = dp(Metrics.listInset) })
             }
 
@@ -668,6 +593,7 @@ class M3(private val context: Context) {
                 }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
+            if (trailing is com.google.android.material.materialswitch.MaterialSwitch) tintSwitch(trailing, glyph)
             if (trailing != null) {
                 if (divided) {
                     addView(View(context).apply {
@@ -685,18 +611,12 @@ class M3(private val context: Context) {
     }
 
     /**
-     * The leading icon a row or section carries, the way Iconify draws one: a bare 24dp icon in
-     * the content colour, no container behind it. [key] is kept so callers are unchanged.
+     * The leading icon a row or section carries: the glyph on a tonal expressive shape. [strong]
+     * is for icons that sit on a primaryContainer surface, such as a master switch.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun iconChip(glyph: String, key: String, color: Int = onSurface): TextView =
-        TextView(context).apply {
-            text = glyph
-            gravity = Gravity.CENTER
-            styleGlyph(this, CHIP_GLYPH_SP, color)
-            // Decorative: the row it sits in already says what it is.
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
+    fun iconChip(glyph: String, strong: Boolean = false): ShapeChip =
+        if (strong) ShapeChip(context, glyph, primary, onPrimary, CHIP_GLYPH_SP)
+        else ShapeChip(context, glyph, secondaryContainer, onSecondaryContainer, CHIP_GLYPH_SP)
 
     /** The accent a home card is tinted with: Iconify cycles primary, secondary, neutral, tertiary. */
     enum class HomeTint { Primary, Secondary, Neutral, Tertiary }
@@ -740,7 +660,7 @@ class M3(private val context: Context) {
 
     /**
      * Marks the one switch on a screen that turns the whole feature on and off, so the card that
-     * opens that screen can mirror it. See [SectionPages] and [IconifyCard.Master].
+     * opens that screen can mirror it. See [SectionPages] and [IconifyGrid.Master].
      */
     object MasterSwitch {
         fun mark(switch: View): View = switch.apply { setTag(com.elitedarkkaiser.redmagic.R.id.master_switch, MasterSwitch) }
@@ -776,11 +696,6 @@ class M3(private val context: Context) {
      * Joins consecutive rows into one connected block, the way a grouped settings list reads: the
      * run's outer corners stay at the card corner (medium), the corners where two rows meet drop to
      * extraSmall, and the gap between them tightens to the connected group's 2dp.
-     *
-     * Done as a pass over the finished tree rather than a position argument on [row], because a row
-     * cannot know whether it is first or last until its neighbours exist -- call sites add rows
-     * conditionally, so that is only settled once the screen is built. Recurses, so one call per
-     * screen covers every group on it.
      */
     fun connectRows(root: View) {
         if (root !is ViewGroup) return
@@ -872,8 +787,8 @@ class M3(private val context: Context) {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(0, 0, 0, dp(Space.sm))
-                        addView(iconChip(glyph, label),
-                            LinearLayout.LayoutParams(dp(ICON_BOX_DP), dp(ICON_BOX_DP))
+                        addView(iconChip(glyph),
+                            LinearLayout.LayoutParams(dp(Metrics.iconBox), dp(Metrics.iconBox))
                                 .apply { marginEnd = dp(Metrics.listInset) })
                         addView(TextView(context).apply {
                             text = label
@@ -904,7 +819,7 @@ class M3(private val context: Context) {
             // Highest, not a mid container: a well sits inside a dialog panel that is already a
             // step off the page, and only the top of the ladder is away from that panel in both
             // schemes. A mid tone lands lighter than its own panel in light and reads as raised.
-            background = cardShape(surfaceContainerHighest, cornerDp)
+            background = cardShape(wellSurface, cornerDp)
             setPadding(dp(Space.md), dp(Space.md), dp(Space.md), dp(Space.md))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -920,30 +835,7 @@ class M3(private val context: Context) {
             }
         }
 
-    /**
-     * The M3 card-title convention this app settled on: a plain bold heading, not the older
-     * icon-in-a-circle-badge + all-caps-tracked-label pattern (sectionHeader) some tabs still
-     * carry from before the Material 3 Expressive pass.
-     */
-    fun cardTitle(text: String, bottomPaddingDp: Int = Space.sm): TextView =
-        TextView(context).apply {
-            this.text = text
-            styleText(this, Type.titleMedium, onSurface)
-            setPadding(0, 0, 0, dp(bottomPaddingDp))
-        }
-
-    /**
-     * Sets [view] in one role of the M3 type scale: size, line height, tracking and weight.
-     *
-     * [bold] asks for the medium (500) weight on a role that is regular by default -- the
-     * emphasized variant of a display, headline or body style. It never goes heavier than 500: the
-     * type scale has no bold role, and the 700 this used to reach for is what made every heading in
-     * the app heavier than any M3 surface draws one.
-     *
-     * The line height is applied as the distance between baselines, which is how the spec states
-     * it; a single line keeps its own height. Anything that calls setLineSpacing afterwards replaces
-     * it, which is why no call site does any more.
-     */
+    /** Sets [view] in one role of the M3 type scale: size, line height, tracking and weight. */
     fun styleText(view: TextView, style: TypeStyle, colorInt: Int, bold: Boolean = false) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, style.sizeSp)
         view.setTextColor(colorInt)
@@ -977,7 +869,7 @@ class M3(private val context: Context) {
      * A switch's four states: the thumb rides on the track, so both need the checked and unchecked
      * pair or the thumb vanishes into it at one end.
      */
-    fun tintSwitch(switch: com.google.android.material.materialswitch.MaterialSwitch) {
+    fun tintSwitch(switch: com.google.android.material.materialswitch.MaterialSwitch, glyph: String? = null) {
         val checked = intArrayOf(android.R.attr.state_checked)
         val unchecked = intArrayOf(-android.R.attr.state_checked)
         switch.thumbTintList = ColorStateList(
@@ -989,6 +881,77 @@ class M3(private val context: Context) {
         switch.trackDecorationTintList = ColorStateList(
             arrayOf(checked, unchecked), intArrayOf(primary, outline)
         )
+        if (glyph != null) switch.setTag(com.elitedarkkaiser.redmagic.R.id.switch_glyph, glyph)
+        clickOnToggle(switch)
+        showSwitchIcon(switch)
+        // The row's icon may only be reachable once the switch is in its row.
+        if (!switch.isAttachedToWindow) switch.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { showSwitchIcon(switch) }
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
+    }
+
+    /**
+     * Clicks and vibrates when the user flips [switch], by tap or by drag. Watches the touch instead of the
+     * checked listener, which belongs to the screen that built the switch: there is only one, and
+     * taking it would mean wrapping every caller's. Code setting the switch (a master mirroring its
+     * page, a restore) never touches it, so stays silent. Never consumes the touch.
+     */
+    private fun clickOnToggle(switch: com.google.android.material.materialswitch.MaterialSwitch) {
+        var checkedAtDown = switch.isChecked
+        switch.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> checkedAtDown = switch.isChecked
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    val before = checkedAtDown
+                    // Two posts, not one. This listener runs before the switch sees the event, and
+                    // a tap does not toggle inside it either: View.onTouchEvent posts its click to
+                    // the queue. One post lands ahead of that click and still sees the old state
+                    // (which is why taps were silent and only drags, which toggle in place, made a
+                    // sound); a second, queued from the first, lands after it.
+                    view.post {
+                        view.post {
+                            if (switch.isChecked != before) {
+                                UiSounds.play(view.context, UiSounds.Sound.switch(switch.isChecked))
+                                UiHaptics.perform(view,
+                                    if (switch.isChecked) UiHaptics.Kind.TOGGLE_ON else UiHaptics.Kind.TOGGLE_OFF)
+                            }
+                        }
+                    }
+                }
+            }
+            false
+        }
+    }
+
+    /**
+     * An on switch shows its feature's icon in the thumb: the one it was given, else the icon of
+     * the row it sits in, else a power glyph.
+     */
+    private fun showSwitchIcon(switch: com.google.android.material.materialswitch.MaterialSwitch) {
+        val glyph = switch.getTag(com.elitedarkkaiser.redmagic.R.id.switch_glyph) as? String
+            ?: rowGlyph(switch) ?: Icons.POWER
+        if (switch.getTag(com.elitedarkkaiser.redmagic.R.id.switch_glyph_shown) == glyph) return
+        switch.setTag(com.elitedarkkaiser.redmagic.R.id.switch_glyph_shown, glyph)
+        switch.thumbIconDrawable = android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), GlyphDrawable(context, glyph, primary, 16, 11f))
+        }
+    }
+
+    private fun rowGlyph(view: View): String? {
+        var parent = view.parent as? ViewGroup
+        repeat(3) {
+            val group = parent ?: return null
+            for (i in 0 until group.childCount) {
+                when (val child = group.getChildAt(i)) {
+                    is ShapeChip -> return child.text.toString()
+                    is ShapeIcon -> return child.glyph
+                }
+            }
+            parent = group.parent as? ViewGroup
+        }
+        return null
     }
 
     /** Checkbox and radio: primary when selected, onSurfaceVariant when not, as the spec pairs them. */
@@ -1002,4 +965,3 @@ class M3(private val context: Context) {
         )
     }
 }
-

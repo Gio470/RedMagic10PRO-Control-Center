@@ -2,12 +2,9 @@ package com.elitedarkkaiser.redmagic.ui
 
 import android.app.Activity
 import android.app.Application
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -16,19 +13,18 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import com.elitedarkkaiser.redmagic.BuildConfig
 import com.elitedarkkaiser.redmagic.gametrigger.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 
-/** A game library, separate per-game controls, and focused setup/diagnostics. */
+/** The game library and each game's trigger controls. */
 object GameTriggerUi {
     /** The same hardware card as Display density, opening the library directly. */
     fun card(activity: Activity) = IconifyGrid.Item(
         title = "Game trigger mapping",
         subtitle = "L/R targets, layouts and controls for each game",
         glyph = Icons.TRIGGERS,
-        master = IconifyCard.Master(
+        master = IconifyGrid.Master(
             read = { NativeTgkStorage.enabled(activity) },
             write = { NativeTgkStorage.setEnabled(activity, it) }
         ),
@@ -44,105 +40,121 @@ object GameTriggerUi {
             content.removeAllViews()
             val profiles = NativeTgkStorage.readProfiles(activity)
             val master = NativeTgkStorage.enabled(activity)
-            content.addView(m3.row("Automatic mapping", "Apply saved controls when your enabled games open.",
-                glyph = Icons.TRIGGERS, trailing = MaterialSwitch(activity).apply {
-                    isChecked = master
-                    setOnCheckedChangeListener { _, on ->
-                        NativeTgkStorage.setEnabled(activity, on); rebuild()
-                    }
-                }))
-            val summary = m3.block().apply {
-                tag = null
-                addView(LinearLayout(activity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    listOf("Games" to profiles.size,
-                        "Configured" to profiles.count { it.hasAnyCompleteMapping() },
-                        "Layouts" to profiles.sumOf { it.layouts.size }).forEach { (label, count) ->
-                        addView(column(activity).apply {
-                            addView(text(activity, count.toString(), M3.Type.headlineSmall, m3.primary))
-                            addView(text(activity, label, M3.Type.labelMedium, m3.onSurfaceVariant))
-                        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    }
+
+            content.addView(statusCard(activity, m3, master, profiles) { on ->
+                NativeTgkStorage.setEnabled(activity, on); rebuild()
+            })
+
+            content.addView(m3.groupHeader("Games"))
+            if (profiles.isEmpty()) {
+                content.addView(IconifyKit.infoBlock(activity,
+                    "Add a game, then drag L and R onto its on-screen buttons.").first)
+            }
+            profiles.forEach { profile ->
+                content.addView(gameRow(activity, m3, profile, master) {
+                    showGame(activity, profile.packageName, rebuild)
                 })
             }
-            content.addView(summary)
-            content.addView(m3.groupHeader("Your games"))
-            content.addView(m3.button("Add a game", M3.ButtonKind.Filled, onClick = {
-                pickGame(activity) { pkg, label ->
-                    val existing = NativeTgkStorage.getProfile(activity, pkg)
-                    if (existing != null || NativeTgkStorage.saveProfile(activity, NativeTgkProfile(pkg, label))) {
-                        rebuild()
-                        showGame(activity, pkg, rebuild)
-                    } else toast(activity, "Couldn't add this game")
-                }
-            }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, m3.dp(52)))
-            if (profiles.isEmpty()) content.addView(m3.block().apply {
-                tag = null
-                addView(text(activity, "Your controls, per game", M3.Type.titleMedium, m3.onSurface))
-                addView(text(activity, "Add a game, choose an orientation, then drag L and R onto its controls. " +
-                    "The floating editor keeps layouts and trigger behaviors close at hand.",
-                    M3.Type.bodyMedium, m3.onSurfaceVariant))
-            })
-            profiles.forEach { profile ->
-                content.addView(gameCard(activity, profile, master,
-                    customize = { showGame(activity, profile.packageName, rebuild) },
-                    edit = { chooseOrientation(activity, profile) }))
-            }
-            content.addView(m3.row("Mapping status", "Copy the latest mapping report.",
-                glyph = Icons.CONFIGURE, onClick = { copyMappingStatus(activity) }))
+            content.addView(m3.row("Add a game", "Pick from your installed games and apps",
+                glyph = Icons.PLUS, onClick = {
+                    pickGame(activity) { pkg, label ->
+                        val existing = NativeTgkStorage.getProfile(activity, pkg)
+                        if (existing != null || NativeTgkStorage.saveProfile(activity, NativeTgkProfile(pkg, label))) {
+                            rebuild()
+                            showGame(activity, pkg, rebuild)
+                        } else UiToast.error(activity, "Couldn't add this game")
+                    }
+                }))
             m3.connectRows(content)
             m3.tintWidgets(content)
         }
         rebuild()
         val handle = showPage(activity, "Game trigger mapping",
-            "Build a control layout for each game, then switch it on when you're ready.", content)
+            "Turn shoulder-trigger presses into taps in your games.", content)
         watch(activity, handle, rebuild)
         TriggerSetup.ensure(activity) { if (!activity.isDestroyed && handle.isShowing) rebuild() }
         rebuild()
     }
 
-    private fun gameCard(activity: Activity, profile: NativeTgkProfile, master: Boolean,
-        customize: () -> Unit, edit: () -> Unit): View {
-        val m3 = M3(activity)
-        return m3.block().apply {
-            tag = null
-            val header = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-            header.addView(ImageView(activity).apply {
-                setImageDrawable(runCatching { activity.packageManager.getApplicationIcon(profile.packageName) }
-                    .getOrElse { activity.getDrawable(android.R.drawable.sym_def_app_icon) })
-                contentDescription = null
-            }, LinearLayout.LayoutParams(m3.dp(44), m3.dp(44)).apply { marginEnd = m3.dp(12) })
-            header.addView(column(activity).apply {
-                addView(text(activity, profile.appLabel, M3.Type.titleMedium, m3.onSurface))
-                addView(text(activity, profile.activeLayout()?.name ?: "Default", M3.Type.bodySmall, m3.onSurfaceVariant))
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            header.addView(chip(activity, when {
-                !profile.enabled -> "Paused"
-                !profile.hasAnyCompleteMapping() -> "Needs targets"
-                !master -> "Mapping off"
-                else -> "Ready"
-            }, profile.enabled && profile.hasAnyCompleteMapping() && master))
-            addView(header)
+    /** What mapping is doing right now, and the switch for all of it. */
+    private fun statusCard(activity: Activity, m3: M3, master: Boolean, profiles: List<NativeTgkProfile>,
+        onToggle: (Boolean) -> Unit): View {
+        val ready = profiles.count { it.enabled && it.hasAnyCompleteMapping() }
+        val (fill, ink) = m3.homeCardColors(if (master) M3.HomeTint.Primary else M3.HomeTint.Neutral)
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = m3.cardShape(fill, M3.Shape.extraLarge)
+            setPadding(m3.dp(20), m3.dp(18), m3.dp(16), m3.dp(18))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = m3.dp(M3.Space.sm) }
             addView(LinearLayout(activity).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, m3.dp(12), 0, m3.dp(8))
-                listOf(NativeTgkOrientation.LANDSCAPE, NativeTgkOrientation.PORTRAIT).forEach { orientation ->
-                    addView(chip(activity, "${orientation.label()} · " +
-                        if (profile.hasCompleteMapping(orientation)) "Set" else "Add",
-                        profile.hasCompleteMapping(orientation)),
+                addView(ShapeIcon(activity, Icons.TRIGGERS, CardShape.forGlyph(Icons.TRIGGERS), false)
+                    .apply { setOn(master, animate = false) },
+                    LinearLayout.LayoutParams(m3.dp(48), m3.dp(48)).apply { marginEnd = m3.dp(14) })
+                addView(column(activity).apply {
+                    addView(text(activity, if (master) "Mapping is on" else "Mapping is off",
+                        M3.Type.titleLarge, ink))
+                    addView(text(activity, when {
+                        !master -> "Saved targets stay ready for when you turn it back on."
+                        ready == 0 -> "Add a game and place its targets to start."
+                        ready == 1 -> "1 game ready"
+                        else -> "$ready games ready"
+                    }, M3.Type.bodyMedium, m3.onSurfaceVariant))
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(MaterialSwitch(activity).apply {
+                    isChecked = master
+                    contentDescription = "Game trigger mapping"
+                    setOnCheckedChangeListener { _, on -> onToggle(on) }
+                })
+            })
+            if (master) {
+                addView(LinearLayout(activity).apply {
+                    setPadding(0, m3.dp(14), 0, 0)
+                    addView(fact(activity, m3, "Now", GameTrigger.lastMessage),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
+                    addView(fact(activity, m3, "Engine", "RedMagic TGK"),
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            if (orientation == NativeTgkOrientation.PORTRAIT) marginStart = m3.dp(6)
+                            marginStart = m3.dp(8)
                         })
-                }
-            })
-            addView(LinearLayout(activity).apply {
-                addView(m3.button("Customize", M3.ButtonKind.Tonal, onClick = customize),
-                    LinearLayout.LayoutParams(0, m3.dp(48), 1f))
-                addView(m3.button("Edit targets", M3.ButtonKind.Filled, onClick = edit),
-                    LinearLayout.LayoutParams(0, m3.dp(48), 1f).apply { marginStart = m3.dp(8) })
-            })
-            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = m3.dp(12)
+                })
+            }
         }
+    }
+
+    private fun fact(activity: Activity, m3: M3, label: String, value: String): View =
+        column(activity).apply {
+            background = m3.surfaceShape(m3.surfaceContainerHighest, 16)
+            setPadding(m3.dp(12), m3.dp(10), m3.dp(12), m3.dp(10))
+            addView(text(activity, label, M3.Type.labelMedium, m3.onSurfaceVariant))
+            addView(text(activity, value, M3.Type.bodyMedium, m3.onSurface).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+        }
+
+    /** One game: its icon, name, layout and which orientations have targets, and its status. */
+    private fun gameRow(activity: Activity, m3: M3, profile: NativeTgkProfile, master: Boolean,
+        open: () -> Unit): View {
+        fun mark(orientation: NativeTgkOrientation) =
+            "${orientation.label()} ${if (profile.hasCompleteMapping(orientation)) "✓" else "–"}"
+        val status = when {
+            !profile.enabled -> "Paused"
+            !profile.hasAnyCompleteMapping() -> "Needs targets"
+            !master -> "Mapping off"
+            else -> "Ready"
+        }
+        val row = m3.row(profile.appLabel,
+            "${profile.activeLayout()?.name ?: "Default"} · ${mark(NativeTgkOrientation.LANDSCAPE)} · " +
+                mark(NativeTgkOrientation.PORTRAIT),
+            trailing = chip(activity, status, status == "Ready"),
+            onClick = open)
+        row.addView(ImageView(activity).apply {
+            setImageDrawable(runCatching { activity.packageManager.getApplicationIcon(profile.packageName) }
+                .getOrElse { activity.getDrawable(android.R.drawable.sym_def_app_icon) })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, 0, LinearLayout.LayoutParams(m3.dp(40), m3.dp(40)).apply { marginEnd = m3.dp(16) })
+        return row
     }
 
     private fun showGame(activity: Activity, packageName: String, onChanged: () -> Unit) {
@@ -152,7 +164,7 @@ object GameTriggerUi {
         lateinit var rebuild: () -> Unit
         lateinit var handle: Panel
         fun save(change: (NativeTgkProfile) -> NativeTgkProfile) {
-            if (!NativeTgkStorage.updateProfile(activity, packageName, change)) toast(activity, "Couldn't save this change")
+            if (!NativeTgkStorage.updateProfile(activity, packageName, change)) UiToast.error(activity, "Couldn't save this change")
             GameTrigger.refresh(activity)
             rebuild()
             onChanged()
@@ -160,46 +172,41 @@ object GameTriggerUi {
         rebuild = rebuild@{
             val profile = NativeTgkStorage.getProfile(activity, packageName) ?: return@rebuild
             content.removeAllViews()
-            content.addView(m3.row("Enable for this game",
-                if (profile.hasAnyCompleteMapping()) "Use the selected layout when this game opens."
-                else "Place L/R targets to finish this game's controls.",
-                glyph = Icons.TRIGGERS, trailing = MaterialSwitch(activity).apply {
+            val enableRow = m3.row("Use for this game",
+                if (profile.hasAnyCompleteMapping()) "Apply ${profile.activeLayout()?.name ?: "the layout"} when it opens"
+                else "Place targets first",
+                trailing = MaterialSwitch(activity).apply {
                     isChecked = profile.enabled
                     setOnCheckedChangeListener { _, on -> save { it.copy(enabled = on) } }
-                }))
+                })
+            enableRow.addView(ImageView(activity).apply {
+                setImageDrawable(runCatching { activity.packageManager.getApplicationIcon(packageName) }.getOrNull())
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, 0, LinearLayout.LayoutParams(m3.dp(40), m3.dp(40)).apply { marginEnd = m3.dp(16) })
+            content.addView(enableRow)
             if (profile.enabled && !NativeTgkStorage.enabled(activity)) {
                 content.addView(IconifyKit.infoBlock(activity,
-                    "Automatic mapping is off. Save & enable in the editor switches it on.").first)
+                    "Mapping is off for all games. Tap Save & enable in the editor to turn it on.").first)
             }
-            content.addView(m3.groupHeader("Target placement"))
+            content.addView(m3.groupHeader("Targets"))
             listOf(NativeTgkOrientation.LANDSCAPE, NativeTgkOrientation.PORTRAIT).forEach { orientation ->
+                val set = profile.hasCompleteMapping(orientation)
                 content.addView(m3.row(orientation.label(),
-                    if (profile.hasCompleteMapping(orientation)) "Edit saved L/R targets in the floating editor."
-                    else "Place L/R targets over the game's controls.",
-                    glyph = Icons.CONFIGURE, onClick = { editTargets(activity, profile, orientation) }))
+                    if (set) "Placed · tap to edit" else "Not placed yet",
+                    glyph = Icons.TARGET,
+                    trailing = chip(activity, if (set) "Edit" else "Place", !set),
+                    onClick = { editTargets(activity, profile, orientation) }))
             }
             GameTriggerControlsUi.add(activity, m3, content, profile, ::save)
-            content.addView(m3.groupHeader("Feedback"))
-            content.addView(m3.row("Trigger haptics", "Feel the firmware's feedback on each press.",
+            content.addView(m3.groupHeader("While playing"))
+            content.addView(m3.row("Haptics", "Vibrate on each trigger press",
                 glyph = Icons.HAPTICS, trailing = MaterialSwitch(activity).apply {
                     isChecked = profile.hapticsEnabled
                     setOnCheckedChangeListener { _, on -> save { it.copy(hapticsEnabled = on) } }
                 }))
-            content.addView(m3.row("Saved target markers", "Keep faint L/R markers visible while playing.",
-                glyph = Icons.PREVIEW, trailing = MaterialSwitch(activity).apply {
-                    isChecked = profile.showSavedTargets
-                    setOnCheckedChangeListener { _, on -> save { it.copy(showSavedTargets = on) } }
-                }))
-            if (profile.showSavedTargets) content.addView(m3.row("Marker opacity",
-                "${profile.savedTargetOpacityPercent}%", glyph = Icons.PREVIEW, onClick = {
-                    MaterialAlertDialogBuilder(activity).setTitle("Marker opacity")
-                        .setItems(arrayOf("5%", "12%", "20%", "30%")) { _, index ->
-                            save { it.copy(savedTargetOpacityPercent = listOf(5, 12, 20, 30)[index]) }
-                        }.show()
-                }))
-            content.addView(m3.groupHeader("Manage game"))
-            content.addView(m3.row("Remove game", "Delete its layouts and saved targets.",
-                glyph = Icons.XMARK, onClick = {
+            content.addView(m3.groupHeader("Manage"))
+            content.addView(m3.row("Remove game", "Delete its layouts and targets",
+                glyph = Icons.TRASH, onClick = {
                     MaterialAlertDialogBuilder(activity).setTitle("Remove ${profile.appLabel}?")
                         .setMessage("Its layouts and L/R targets will be deleted.")
                         .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
@@ -212,21 +219,8 @@ object GameTriggerUi {
             m3.tintWidgets(content)
         }
         rebuild()
-        handle = showPage(activity, initial.appLabel, "Layouts, target placement, and feedback for this game.", content)
+        handle = showPage(activity, initial.appLabel, "Targets, triggers and layouts for this game.", content)
         watch(activity, handle, rebuild, onChanged)
-    }
-
-    private fun chooseOrientation(activity: Activity, profile: NativeTgkProfile) {
-        val m3 = M3(activity)
-        val content = column(activity)
-        lateinit var handle: Panel
-        listOf(NativeTgkOrientation.LANDSCAPE, NativeTgkOrientation.PORTRAIT).forEach { orientation ->
-            content.addView(m3.row(orientation.label(),
-                if (profile.hasCompleteMapping(orientation)) "Edit saved targets" else "Place new targets",
-                glyph = Icons.CONFIGURE, onClick = { handle.dismiss(); editTargets(activity, profile, orientation) }))
-        }
-        m3.connectRows(content)
-        handle = showPage(activity, "Edit targets", profile.appLabel, content)
     }
 
     private fun editTargets(activity: Activity, profile: NativeTgkProfile, orientation: NativeTgkOrientation) {
@@ -247,32 +241,6 @@ object GameTriggerUi {
                 }
             }
         }
-    }
-
-    private var readingStatus = false
-    private fun copyMappingStatus(activity: Activity) {
-        if (readingStatus) return
-        readingStatus = true
-        toast(activity, "Reading mapping status…")
-        Thread({
-            val result = runCatching { NativeTgkBridge.readState(activity) }.getOrNull()
-            activity.runOnUiThread {
-                readingStatus = false
-                if (!activity.isDestroyed) {
-                    val state = TriggerSetup.state(activity)
-                    val report = "RedMagic Control ${BuildConfig.VERSION_NAME}\n" +
-                        "Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})\n" +
-                        "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nFirmware: ${Build.DISPLAY}\n" +
-                        (result?.message ?: "Native support check failed") + "\n" +
-                        "Automatic permissions: ${TriggerSetup.lastMessage}; overlay=${state.overlay}; " +
-                        "accessibility=${state.accessibility}\n" +
-                        NativeTgkAbi.diagnostics + "\n" + GameTrigger.diagnostics(activity)
-                    activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                        ClipData.newPlainText("Game trigger diagnostics", report))
-                    toast(activity, "Mapping status copied")
-                }
-            }
-        }, "trigger-diagnostics").start()
     }
 
     private fun chip(context: Context, label: String, selected: Boolean): TextView {
@@ -310,6 +278,10 @@ object GameTriggerUi {
     }
 
     private fun pickGame(activity: Activity, onPicked: (String, String) -> Unit) =
-        GamePickerUi.show(activity, onPicked)
+        AppPicker.show(activity, "Add a game", "Pick the game to map the triggers for.",
+            AppPicker.Mode.Single(null) { onPicked(it.packageName, it.label) },
+            filters = listOf(AppFilter.GAMES, AppFilter.ALL, AppFilter.SELECTED),
+            selectedTag = "Added",
+            marked = NativeTgkStorage.readProfiles(activity).map { it.packageName }.toSet())
 }
 

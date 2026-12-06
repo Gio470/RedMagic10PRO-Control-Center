@@ -23,6 +23,13 @@ class UsageBar(context: Context, private val accent: (M3) -> Int = { it.primary 
 
     private var percent: Int = 0
 
+    /** What is drawn, 0 to 1. The reading itself, or on its way to one (see [glideTo]). */
+    private var shown = 0f
+    private var glide: android.animation.ValueAnimator? = null
+
+    /** Told what is drawn whenever it changes, for a figure shown beside the bar to keep step. */
+    var onShown: ((Float) -> Unit)? = null
+
     init {
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -34,7 +41,49 @@ class UsageBar(context: Context, private val accent: (M3) -> Int = { it.primary 
         val clamped = value.coerceIn(0, 100)
         if (clamped == percent) return
         percent = clamped
+        glide?.cancel()
+        show(clamped / 100f)
+    }
+
+    /**
+     * Moves the fill to [fraction], 0 to 1, over [millis] instead of at once. For progress, which
+     * arrives a step at a time and reads as one motion when the bar travels between the steps.
+     * [ease] is how it travels: decelerating by default, so it sets off at once and settles.
+     *
+     * At once after all when motion is switched off in Settings.
+     */
+    fun glideTo(
+        fraction: Float,
+        millis: Long = 320L,
+        ease: android.animation.TimeInterpolator = android.view.animation.DecelerateInterpolator(1.6f)
+    ) {
+        val to = fraction.coerceIn(0f, 1f)
+        glide?.cancel()
+        percent = (to * 100f).toInt()
+        val still = MotionPrefs.effective(context) == MotionPrefs.Preset.OFF
+        if (still || millis <= 0L || !isAttachedToWindow) {
+            show(to)
+            return
+        }
+        glide = android.animation.ValueAnimator.ofFloat(shown, to).apply {
+            duration = millis
+            interpolator = ease
+            addUpdateListener { show(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun show(fraction: Float) {
+        if (fraction == shown) return
+        shown = fraction
         invalidate()
+        onShown?.invoke(fraction)
+    }
+
+    override fun onDetachedFromWindow() {
+        // An animator left running would go on holding this view after its page has gone.
+        glide?.cancel()
+        super.onDetachedFromWindow()
     }
 
     /**
@@ -55,7 +104,7 @@ class UsageBar(context: Context, private val accent: (M3) -> Int = { it.primary 
         // and a small-but-real reading draws as nothing at all.
         // Floor first, then cap, rather than coerceIn(h, w): that throws whenever the bar is
         // narrower than it is tall, which a squeezed or not-yet-laid-out bar can be.
-        val filled = if (percent <= 0) 0f else (w * percent / 100f).coerceAtLeast(h).coerceAtMost(w)
+        val filled = if (shown <= 0f) 0f else (w * shown).coerceAtLeast(h).coerceAtMost(w)
         val trackStart = if (filled > 0f) filled + gap else 0f
 
         if (trackStart < w) {

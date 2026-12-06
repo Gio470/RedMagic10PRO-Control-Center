@@ -4,12 +4,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+/**
+ * Our own signing key. On a PC its four values live in ~/.gradle/gradle.properties, on CI in the
+ * environment, never in this repository. Without them the builds fall back to a public test key.
+ */
+fun signingValue(name: String): String? =
+    (providers.gradleProperty(name).orNull ?: System.getenv(name))?.takeIf { it.isNotBlank() }
+
 val hasSigning = listOf(
     "SIGNING_STORE_FILE",
     "SIGNING_STORE_PASSWORD",
     "SIGNING_KEY_ALIAS",
     "SIGNING_KEY_PASSWORD"
-).all { !System.getenv(it).isNullOrBlank() }
+).all { signingValue(it) != null }
 
 android {
     namespace = "com.elitedarkkaiser.redmagic"
@@ -22,8 +29,8 @@ android {
         applicationId = "com.redmagic.control"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -33,10 +40,10 @@ android {
         }
         if (hasSigning) {
             create("release") {
-                storeFile = file(System.getenv("SIGNING_STORE_FILE")!!)
-                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                storeFile = file(signingValue("SIGNING_STORE_FILE")!!)
+                storePassword = signingValue("SIGNING_STORE_PASSWORD")
+                keyAlias = signingValue("SIGNING_KEY_ALIAS")
+                keyPassword = signingValue("SIGNING_KEY_PASSWORD")
             }
         }
     }
@@ -53,10 +60,10 @@ android {
                 "proguard-rules.pro"
             )
         }
-        // Small, installable phone-test build. Keep production signing separate.
+        // Small, installable phone-test build: our key where it is set up, else the debug key.
         create("preview") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasSigning) "release" else "debug")
             matchingFallbacks += listOf("release")
         }
     }

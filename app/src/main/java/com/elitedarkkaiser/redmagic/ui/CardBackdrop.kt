@@ -70,6 +70,9 @@ object CardBackdrop {
             CardStyle.blur <= 0f) return false
         val target = node ?: return false
         val root = host.get() ?: return false
+        // A bottom drawer owns a different window. Sampling this Activity's pixels there
+        // produces patches of its animated background instead of the drawer's own surface.
+        if (!sharesWindow(root, view)) return false
         view.getLocationInWindow(location)
         root.getLocationInWindow(hostLocation)
         val save = canvas.save()
@@ -81,4 +84,8 @@ object CardBackdrop {
         canvas.restoreToCount(save)
         return true
     }
+
+    internal fun sharesWindow(source: View, target: View): Boolean =
+        source.rootView === target.rootView
 }
+

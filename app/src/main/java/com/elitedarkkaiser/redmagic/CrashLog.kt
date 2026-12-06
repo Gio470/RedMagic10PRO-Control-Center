@@ -51,6 +51,11 @@ object CrashLog {
         file.writeText(kept + entry)
     }
 
+    /** Keeps an error that was caught and got round, so that it can still be reported. */
+    fun note(context: Context, error: Throwable) {
+        runCatching { record(context.applicationContext, Thread.currentThread(), error) }
+    }
+
     fun read(context: Context): String {
         val file = File(context.filesDir, FILE)
         return if (file.exists()) file.readText().trim() else ""

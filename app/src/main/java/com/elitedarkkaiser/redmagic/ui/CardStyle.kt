@@ -6,25 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 
-/**
- * How the app's cards and rows are filled, after ReSukiSU's theme settings.
- *
- * Two independent settings:
- * - Card blur ([blur]): blurs the animated background behind a tinted card surface.
- *   Zero keeps the original solid surface. Text and controls are never blurred.
- * - Connect cards ([connected]): joins each group of rows into one continuous card -- no gap and
- *   square corners where rows meet (see M3.connectRows) -- instead of a stack of separate pieces.
- *   It changes only the shape of the cards; it does not blur or otherwise touch the background.
- *
- * Cached in fields: every card reads these on every draw, and that should not be a
- * SharedPreferences lookup.
- */
+/** How the app's cards and rows are filled, after ReSukiSU's theme settings. */
 object CardStyle {
 
     private const val PREFS = "appearance"
     private const val KEY_ALPHA = "card_alpha"
     private const val KEY_BLUR = "card_blur"
     private const val KEY_CONNECTED = "card_connected"
+    private const val KEY_TINTED = "card_tinted"
 
     /** Normalized blur strength; 1 is a 32dp blur radius. */
     var blur by mutableFloatStateOf(0.25f)
@@ -39,6 +28,10 @@ object CardStyle {
     @Volatile var connected: Boolean = true
         private set
 
+    /** Whether every card takes the accent tint, as Home's live cards do. */
+    @Volatile var tinted: Boolean = true
+        private set
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -48,6 +41,12 @@ object CardStyle {
         val defaultBlur = if (p.contains(KEY_ALPHA)) 1f - p.getFloat(KEY_ALPHA, 1f) else 0.25f
         blur = p.getFloat(KEY_BLUR, defaultBlur).coerceIn(0f, 1f)
         connected = p.getBoolean(KEY_CONNECTED, true)
+        tinted = p.getBoolean(KEY_TINTED, true)
+    }
+
+    fun setTinted(context: Context, value: Boolean) {
+        tinted = value
+        prefs(context).edit().putBoolean(KEY_TINTED, value).apply()
     }
 
     fun connectedEnabled(context: Context): Boolean {

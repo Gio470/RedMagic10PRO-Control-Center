@@ -5,22 +5,7 @@ import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import com.elitedarkkaiser.redmagic.R
 
-/**
- * The app's icons, from Font Awesome Free (FortAwesome/Font-Awesome, solid style).
- *
- * Every row and section used to carry a Unicode dingbat picked for looking roughly like the thing
- * it stood for -- ❋ for the LEDs, ⎓ for charging, ☏ for calls. They were never icons, only
- * characters that resembled some, so they were drawn by whichever system font happened to have the
- * codepoint: different weights, different optical sizes, some of them missing on another ROM and
- * rendered as a box. A single icon font settles all of that at once.
- *
- * The codepoints are Font Awesome's private-use-area assignments, taken from the project's own
- * metadata/icons.json rather than typed by hand, and each one is named here after what it is for in
- * this app with the Font Awesome name beside it -- so a future change means looking up one constant
- * rather than searching for a character nobody can type.
- *
- * Icons are CC BY 4.0 and the font is SIL OFL 1.1; the full licence ships in the APK's assets.
- */
+/** The app's icons, from Font Awesome Free (FortAwesome/Font-Awesome, solid style). */
 object Icons {
 
     /**
@@ -53,6 +38,30 @@ object Icons {
     /** `check` */ const val CHECK = "\uf00c"
     /** `xmark` */ const val XMARK = "\uf00d"
     /** `arrow-left` -- the way out of a page. See PageHost. */ const val BACK = "\uf060"
+    /** `angle-right` -- a row that opens a page. */ const val CHEVRON = "\uf105"
+    /** `power-off` -- how many features are on. */ const val POWER = "\uf011"
+    /** `temperature-half` */ const val TEMPERATURE = "\uf2c9"
+    // ---- Trigger editor ------------------------------------------------------------------------
+    /** `arrow-up` */ const val ARROW_UP = "\uf062"
+    /** `arrow-down` */ const val ARROW_DOWN = "\uf063"
+    /** `arrow-left` */ const val ARROW_LEFT = "\uf060"
+    /** `arrow-right` */ const val ARROW_RIGHT = "\uf061"
+    /** `chevron-up` */ const val CHEVRON_UP = "\uf077"
+    /** `chevron-down` */ const val CHEVRON_DOWN = "\uf078"
+    /** `rotate-left` */ const val UNDO = "\uf2ea"
+    /** `lock` */ const val LOCK = "\uf023"
+    /** `lock-open` */ const val LOCK_OPEN = "\uf3c1"
+    /** `right-left` */ const val SWAP = "\uf362"
+    /** `equals` */ const val ALIGN = "\uf52c"
+    /** `crosshairs` */ const val TARGET = "\uf05b"
+    /** `hand-pointer` */ const val TAP = "\uf25a"
+    /** `stopwatch` */ const val HOLD = "\uf2f2"
+    /** `fire` */ const val RAPID = "\uf06d"
+    /** `layer-group` */ const val LAYOUTS = "\uf5fd"
+    /** `plus` */ const val PLUS = "\uf067"
+    /** `copy` */ const val COPY = "\uf0c5"
+    /** `trash` */ const val TRASH = "\uf1f8"
+    /** `pen` */ const val RENAME = "\uf304"
 
     // ---- Lighting ------------------------------------------------------------------------------
 
@@ -64,57 +73,27 @@ object Icons {
     /** `wand-magic-sparkles` */ const val PROFILE = "\ue2ca"
     /** `phone` */ const val CALLS = "\uf095"
     /** `pause` */ const val PAUSE = "\uf04c"
-    /** `phone-volume` */ const val CALL_INCOMING = "\uf2a0"
-    /** `phone-flip` */ const val CALL_ACTIVE = "\uf879"
+
     /** `plug` */ const val CHARGING = "\uf1e6"
 
-    // ---- Software: windows ---------------------------------------------------------------------
+    // ---- Software -------------------------------------------------------------------------------
 
-    /** `window-restore` */ const val WINDOW = "\uf2d2"
-    /** `window-minimize` */ const val WINDOW_MIN = "\uf2d1"
-    /** `thumbtack` */ const val DROP_POSITION = "\uf08d"
-    /** `arrow-up-right-from-square` */ const val OFFSCREEN = "\uf08e"
-    /** `table-columns` */ const val SPLIT = "\uf0db"
-    /** `square-plus` */ const val ANY_APP = "\uf0fe"
-
-    // ---- Software: icon pack, GameAssist -------------------------------------------------------
-
-    /** `palette` */ const val ICON_PACK_MASTER = "\uf53f"
-    /** `icons` */ const val ICON_PACK = "\uf86d"
-    /** `clone` */ const val FALLBACK = "\uf24d"
-    /** `maximize` */ const val SHORTCUTS = "\uf31e"
     /** `circle-half-stroke` */ const val MONOCHROME = "\uf042"
-    /** `gauge-high` */ const val GAME_ASSIST = "\uf625"
     /** `shield-halved` */ const val SHIELD = "\uf3ed"
-    /** `crown` */ const val GLOBAL_GAME = "\uf521"
-    /** `eye-slash` */ const val HIDE = "\uf070"
-    /** `expand` */ const val RESOLUTION = "\uf065"
-    /** `pen` */ const val WATERMARK = "\uf304"
-    /** `clone` */ const val SMALL_WINDOW = "\uf24d"
 
     // ---- Software: root tools ------------------------------------------------------------------
 
-    /** `broom` */ const val DEBLOAT = "\uf51a"
-    /** `trash-can` */ const val CACHE_CLEAN = "\uf2ed"
-    /** `microchip` */ const val KERNEL = "\uf2db"
-    /** `wind` */ const val VSYNC = "\uf72e"
+
     /** `tachometer-alt` */ const val PERF = "\uf3fd"
     /** `cloud` -- stands in for Google Play services, not the real brand mark. */ const val GMS = "\uf0c2"
-    /** `recycle` */ const val RAM_TWEAK = "\uf1b8"
-    /** `shield-halved` */ const val STARFLOW = "\uf3ed"
+
     /** `microchip` */ const val PROCESSES = "\uf2db"
-    /** `terminal` */ const val NATIVE_PROCESS = "\uf120"
-    /** `triangle-exclamation` */ const val WARNING = "\uf071"
+
     /** `magnifying-glass` -- a search bar's leading icon. */ const val SEARCH = "\uf002"
     /** `circle-info` -- an info block's leading icon. */ const val INFO = "\uf05a"
-    /** `arrow-down-wide-short` -- a sort chip's leading icon. */ const val SORT = "\uf160"
+
     /** `circle-xmark` -- a search bar's clear button. */ const val CLEAR = "\uf057"
-    /** `paintbrush` */ const val PAINTBRUSH = "\uf1fc"
-    /** `gears` */ const val GEARS = "\uf085"
-    /** `rotate` */ const val ROTATE = "\uf2f1"
-    /** `cube` */ const val PACKAGE = "\uf1b2"
-    /** `code` */ const val CODE = "\uf121"
-    /** `bolt` */ const val BOLT = "\uf0e7"
+
 
     // ---- Navigation bar -----------------------------------------------------------------------
 
@@ -147,5 +126,82 @@ object Icons {
     /** `temperature-half` */ const val FAHRENHEIT = "\uf2c9"
     /** `circle-half-stroke` */ const val THEME_MODE = "\uf042"
     /** `wand-magic-sparkles` */ const val BACKGROUND = "\ue2ca"
+    /** `wave-square`: Settings' motion intensity */ const val MOTION = "\uf83e"
     /** `memory` */ const val MEMORY = "\uf538"
+
+    // ---- Choice icons --------------------------------------------------------------------------
+
+    /** `sun` */ const val SUN = "\uf185"
+    /** `moon` */ const val MOON = "\uf186"
+    /** `minus` */ const val MINUS = "\uf068"
+    /** `feather` */ const val FEATHER = "\uf52d"
+    /** `basketball` */ const val BOUNCE = "\uf434"
+    /** `circle` */ const val STEADY = "\uf111"
+    /** `wind` */ const val BREATHE = "\uf72e"
+    /** `bolt` */ const val FLASH = "\uf0e7"
+    /** `water` */ const val FLOW = "\uf773"
+    /** `burst` */ const val BURST = "\ue4dc"
+    /** `leaf` */ const val QUIET = "\uf06c"
+    /** `gauge` */ const val BALANCED = "\uf624"
+    /** `rocket` */ const val TURBO = "\uf135"
+    /** `fire` */ const val EXPERIMENTAL = "\uf06d"
+    /** `phone-volume` */ const val INCOMING_CALL = "\uf2a0"
+    /** `arrows-spin` */ const val CYCLE = "\ue4bb"
+    /** `gauge-high` */ const val GAUGE_HIGH = "\uf625"
+    /** `volume-high` */ const val VOLUME_UP = "\uf028"
+    /** `volume-low` */ const val VOLUME_DOWN = "\uf027"
+    /** `play` */ const val PLAY = "\uf04b"
+    /** `forward-step` */ const val NEXT = "\uf051"
+    /** `backward-step` */ const val PREVIOUS = "\uf048"
+    /** `clock` */ const val CLOCK = "\uf017"
+    /** `mobile-screen` */ const val PHONE_LIFT = "\uf3cf"
+    /** `battery-half` */ const val BATTERY = "\uf242"
+    /** `broom` */ const val BROOM = "\uf51a"
+    /** `triangle-exclamation` */ const val WARNING = "\uf071"
+    /** `charging-station` */ const val CHARGE_STATION = "\uf5e7"
+
+    // ---- Notification and first-run guide ------------------------------------------------------
+
+    /** `bell` */ const val NOTIFICATION = "\uf0f3"
+    /** `hashtag` -- root, after the prompt a root shell shows. */ const val ROOT = "\uf292"
+    /** `chart-simple` -- usage access. */ const val USAGE = "\ue473"
+    /** `window-restore` -- drawing over other apps. */ const val OVERLAY = "\uf2d2"
+    /** `universal-access` */ const val ACCESSIBILITY = "\uf29a"
+    /** `scale-balanced` */ const val DISCLAIMER = "\uf24e"
+    /** `circle-check` */ const val DONE = "\uf058"
+    /** `book-open` */ const val GUIDE = "\uf518"
+
+    // Control Center's own screens: the Xposed module, System theme, Software tweaks.
+    /** `square-plus` */ const val ANY_APP = "\uf0fe"
+    /** `bolt` */ const val BOLT = "\uf0e7"
+    /** `trash-can` */ const val CACHE_CLEAN = "\uf2ed"
+    /** `phone-flip` */ const val CALL_ACTIVE = "\uf879"
+    /** `phone-volume` */ const val CALL_INCOMING = "\uf2a0"
+    /** `code` */ const val CODE = "\uf121"
+    /** `broom` */ const val DEBLOAT = "\uf51a"
+    /** `thumbtack` */ const val DROP_POSITION = "\uf08d"
+    /** `clone` */ const val FALLBACK = "\uf24d"
+    /** `gauge-high` */ const val GAME_ASSIST = "\uf625"
+    /** `gears` */ const val GEARS = "\uf085"
+    /** `crown` */ const val GLOBAL_GAME = "\uf521"
+    /** `eye-slash` */ const val HIDE = "\uf070"
+    /** `icons` */ const val ICON_PACK = "\uf86d"
+    /** `palette` */ const val ICON_PACK_MASTER = "\uf53f"
+    /** `microchip` */ const val KERNEL = "\uf2db"
+    /** `terminal` */ const val NATIVE_PROCESS = "\uf120"
+    /** `arrow-up-right-from-square` */ const val OFFSCREEN = "\uf08e"
+    /** `cube` */ const val PACKAGE = "\uf1b2"
+    /** `paintbrush` */ const val PAINTBRUSH = "\uf1fc"
+    /** `recycle` */ const val RAM_TWEAK = "\uf1b8"
+    /** `expand` */ const val RESOLUTION = "\uf065"
+    /** `rotate` */ const val ROTATE = "\uf2f1"
+    /** `maximize` */ const val SHORTCUTS = "\uf31e"
+    /** `clone` */ const val SMALL_WINDOW = "\uf24d"
+    /** `arrow-down-wide-short` -- a sort chip's leading icon. */ const val SORT = "\uf160"
+    /** `table-columns` */ const val SPLIT = "\uf0db"
+    /** `shield-halved` */ const val STARFLOW = "\uf3ed"
+    /** `wind` */ const val VSYNC = "\uf72e"
+    /** `pen` */ const val WATERMARK = "\uf304"
+    /** `window-restore` */ const val WINDOW = "\uf2d2"
+    /** `window-minimize` */ const val WINDOW_MIN = "\uf2d1"
 }

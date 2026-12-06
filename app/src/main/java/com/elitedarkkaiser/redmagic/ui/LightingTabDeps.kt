@@ -1,40 +1,30 @@
 package com.elitedarkkaiser.redmagic.ui
 
-import android.widget.Button
+import android.view.View
 import android.widget.LinearLayout
-import android.widget.TextView
 
 data class LightingTabDeps(
     val scrollTabContainer: () -> LinearLayout,
-    val sectionPanel: () -> LinearLayout,
-    val bodyText: (String) -> TextView,
-    val subtleLabel: (String) -> TextView,
-    val actionButton: (String, Boolean, () -> Unit) -> Button,
-    val singleRow: (Button) -> LinearLayout,
-    val row: (Button, Button) -> LinearLayout,
-    val dp: (Int) -> Int,
-
-    val getRealTimePreviewEnabled: () -> Boolean,
-    val setRealTimePreviewEnabled: (Boolean) -> Unit,
-    val saveRealTimePreviewEnabled: (Boolean) -> Unit,
-
+    val getFanLedEnabled: () -> Boolean,
+    val setFanLedEnabled: (Boolean) -> Unit,
+    val getLogoLedEnabled: () -> Boolean,
+    val setLogoLedEnabled: (Boolean) -> Unit,
+    val getShoulderLedEnabled: () -> Boolean,
+    val setShoulderLedEnabled: (Boolean) -> Unit,
     val showFanLedDialog: () -> Unit,
     val showLogoLedDialog: () -> Unit,
     val showShoulderLedDialog: () -> Unit,
+    val getGameModeEnabled: () -> Boolean,
+    val setGameModeEnabled: (Boolean) -> Unit,
     val showGameModeAppPicker: () -> Unit,
-    val showGameModeProfileDialog: () -> Unit,
+    val gameModeEditor: () -> View,
     val gameModeAppsSummary: () -> String,
-
     val getChargingLedEnabled: () -> Boolean,
     val setChargingLedEnabled: (Boolean) -> Unit,
-    val showChargingFanLedDialog: () -> Unit,
-    val showChargingLogoLedDialog: () -> Unit,
-    val showChargingShoulderLedDialog: () -> Unit,
-
+    val chargingEditor: () -> View,
     val getCallLightingEnabled: () -> Boolean,
     val setCallLightingEnabled: (Boolean) -> Unit,
     val getPauseFanDuringCalls: () -> Boolean,
     val setPauseFanDuringCalls: (Boolean) -> Unit,
-    val showIncomingCallProfileDialog: () -> Unit,
-    val showConnectedCallProfileDialog: () -> Unit
+    val callLightingEditor: () -> View
 )

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UiSounds looks the sound presets up by name, so shrinking cannot see them in use. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/sfx_*" />

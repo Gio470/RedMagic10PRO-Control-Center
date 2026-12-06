@@ -31,7 +31,8 @@ internal object MainUiLauncher {
          *  HorizontalFloatingToolbarAsScaffoldFabSample's floatingToolbarVerticalNestedScroll
          *  does -- fired for whichever tab happens to be showing, since they all scroll inside
          *  this same NestedScrollView. */
-        onScrollDelta: (Int) -> Unit
+        /** How far the content moved, and where it is now. */
+        onScrollDelta: (Int, Int) -> Unit
     ): Result {
         // The content root is handed to the Compose glass host, which draws it full-bleed and
         // floats the bar over it — the bar can only refract content recorded inside its own
@@ -54,14 +55,6 @@ internal object MainUiLauncher {
         // be the status bar height -- that would reserve a strip for a bar that is not there. It
         // is the display cutout instead, which is the only thing left at the top that content
         // must clear (zero on a device without one).
-        //
-        // The bottom takes the navigation bar inset for the same reason in reverse: edge-to-edge
-        // means content now runs underneath the system navigation, so the fixed 96dp that used to
-        // clear the floating glass bar no longer clears the gesture bar as well.
-        //
-        // Sideways it is M3's margin for the window's width: 16dp on a phone held upright, 24dp
-        // and a column capped at 840dp on anything wider (see M3.extraGutterPx). Recomputed here
-        // because a rotation re-applies the insets, and the width changes with it.
         val m3 = com.elitedarkkaiser.redmagic.ui.M3(activity)
         ViewCompat.setOnApplyWindowInsetsListener(contentFrame) { view, insets ->
             val cutoutTop = insets.getInsets(WindowInsetsCompat.Type.displayCutout()).top
@@ -87,7 +80,7 @@ internal object MainUiLauncher {
             addView(contentFrame)
             setOnScrollChangeListener(
                 NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                    onScrollDelta(scrollY - oldScrollY)
+                    onScrollDelta(scrollY - oldScrollY, scrollY)
                 }
             )
         }

@@ -8,7 +8,6 @@ data class SettingsTabDeps(
     val scrollTabContainer: () -> LinearLayout,
     /** The host, for the colour picker: [M3Dialog.show] needs a window to attach to. */
     val activity: () -> Activity,
-    val sectionPanel: () -> LinearLayout,
     /**
      * Re-enters the Activity so a changed appearance setting is applied to a fresh theme. Only
      * for settings that bake into colours this app's Views draw once at construction (theme mode,
@@ -21,6 +20,10 @@ data class SettingsTabDeps(
     val onGlassBlurChanged: (Boolean) -> Unit,
     /** Swaps the bottom bar between the floating pill and the docked one, live. */
     val onBarStyleChanged: (Boolean) -> Unit,
+    /** New glass values from the playground, for the live bars. */
+    val onGlassEffectsChanged: (GlassPrefs.Effects) -> Unit,
+    /** Turns the top and bottom edge blur on or off, live. */
+    val onEdgeBlurChanged: (Boolean) -> Unit,
     /** Updates the animated background's live Compose state; no Activity recreate needed. */
     val onBackgroundAnimationChanged: (BackgroundType) -> Unit,
     /** Rebuilds every tab's Views in place with the new surface colours; no Activity recreate. */

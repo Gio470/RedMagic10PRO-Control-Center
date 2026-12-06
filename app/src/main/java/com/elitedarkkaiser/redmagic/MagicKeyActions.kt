@@ -1,7 +1,10 @@
 package com.elitedarkkaiser.redmagic
 
+import com.elitedarkkaiser.redmagic.ui.UiToast
+
+/** The Magic Key's actions, through RedMagicOS's own slider setting. */
 object MagicKeyActions {
-    fun readModeLabel(): String {
+    fun readModeLabel(@Suppress("UNUSED_PARAMETER") context: android.content.Context): String {
         val raw = RootShell.execForOutput("settings get system fourth_physical_key_function_value")?.trim().orEmpty()
         return when (raw) {
             "1" -> "Camera"
@@ -14,6 +17,7 @@ object MagicKeyActions {
             else -> "Unknown"
         }
     }
+
     fun resolveAppLabel(context: android.content.Context, pkg: String?): String {
         if (pkg.isNullOrBlank()) return "Choose App"
         return try {
@@ -24,31 +28,32 @@ object MagicKeyActions {
         }
     }
 
-    fun applyStockMode(
+    /** Writes the stock action a label names. False for a label with no stock action. */
+    private fun applyStock(label: String): Boolean = when (label) {
+        "Camera" -> HardwareController.setSliderOpenCamera()
+        "GameSpace" -> HardwareController.setSliderOpenGameSpace()
+        "Sound Mode" -> HardwareController.setSliderSoundMode()
+        "Flashlight" -> HardwareController.setSliderFlashlight()
+        "Voice Recorder" -> HardwareController.setSliderVoiceRecorder()
+        else -> false
+    }
+
+    fun applyMode(
         activity: android.app.Activity,
         label: String,
-        applyMode: () -> Boolean,
         statusLabel: android.widget.TextView,
         sliderButton: android.widget.Button? = null,
         refreshStatus: () -> Unit
     ) {
-        val ok = applyMode()
+        val ok = applyStock(label)
         if (ok) {
             saveMagicKeyAppPackageStorage(activity, null)
             sliderButton?.text = "MAGIC KEY APP: Choose App"
             statusLabel.text = "Current: $label"
             refreshStatus()
-            android.widget.Toast.makeText(
-                activity,
-                "Magic Key set to $label",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.success(activity, "Magic Key set to $label")
         } else {
-            android.widget.Toast.makeText(
-                activity,
-                "Failed to set Magic Key to $label",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.error(activity, "Failed to set Magic Key to $label")
         }
     }
 
@@ -66,17 +71,9 @@ object MagicKeyActions {
             sliderButton.text = "MAGIC KEY APP: $label"
             statusLabel.text = "Current: Launch App"
             refreshStatus()
-            android.widget.Toast.makeText(
-                activity,
-                "Magic Key set to launch $label",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.success(activity, "Magic Key set to launch $label")
         } else {
-            android.widget.Toast.makeText(
-                activity,
-                "Failed to set Magic Key app",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.error(activity, "Failed to set Magic Key app")
         }
     }
 
@@ -92,18 +89,9 @@ object MagicKeyActions {
             sliderButton?.text = "MAGIC KEY APP: Choose App"
             statusLabel.text = "Current: Disabled"
             refreshStatus()
-            android.widget.Toast.makeText(
-                activity,
-                "Magic Key disabled",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.info(activity, "Magic Key disabled")
         } else {
-            android.widget.Toast.makeText(
-                activity,
-                "Failed to disable Magic Key",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.error(activity, "Failed to disable Magic Key")
         }
     }
-
 }

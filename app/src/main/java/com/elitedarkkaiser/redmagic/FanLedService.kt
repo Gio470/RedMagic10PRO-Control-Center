@@ -144,7 +144,7 @@ class FanLedService : Service() {
         val logoEffect = prefs.getString("logo_led_effect", "steady") ?: "steady"
         val logoColor = prefs.getInt("logo_led_color", 1)
 
-        val shoulderEnabled = prefs.getBoolean("shoulder_led_enabled", true)
+        val shoulderEnabled = prefs.getBoolean("shoulder_led_enabled", false)
         val shoulderEffect = prefs.getString("shoulder_led_effect", "breathe") ?: "breathe"
         val shoulderColor = prefs.getInt("shoulder_led_color", 8)
 

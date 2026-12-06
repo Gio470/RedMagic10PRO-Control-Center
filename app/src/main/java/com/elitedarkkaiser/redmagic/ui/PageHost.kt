@@ -1,6 +1,9 @@
 package com.elitedarkkaiser.redmagic.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -8,57 +11,49 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
+import com.google.android.material.appbar.AppBarLayout
 import java.util.WeakHashMap
 
-/**
- * A screen of the app, for the panels that used to be bottom sheets.
- *
- * ## Why a screen
- *
- * They were tried as a card unfolded under the row that opened them, and it looked wrong for a
- * reason worth writing down: this content was never small. Every one of these panels is built
- * from [M3Dialog]'s own parts -- a headline with an icon chip and a supporting paragraph, section
- * labels, rows, an action row with Done and Cancel -- and three of them are lists hundreds of
- * entries long. That is the anatomy of a screen. Folded into a clipped box under a row it repeats
- * the name of the row it is under, then squeezes everything that was meant to breathe.
- *
- * So a panel opens as a screen, and the work is making it look like one of this app's screens
- * rather than a dialog that happens to be full size: the same gutter as a tab, the title in the
- * place every tab puts its title -- lifted out of the content by [hoistTitle], so it is not
- * written twice -- and the bottom bar still there over the top of it.
- *
- * ## What went away with the sheet
- *
- * These were `BottomSheetDialog`s once, each in a window of its own, and nearly everything that
- * made them complicated came from that. A dialog cannot reach the Activity's graphics layer, so
- * the screen behind it had to be photographed for the glass to refract; its background had to be
- * cleared in three places to stop the host theme showing through; its immersive state had to be
- * copied over by hand or the status bar came back the moment it took focus. A page is a View in
- * the same frame the tabs live in, so none of it applies -- and because that frame is inside the
- * Compose tree that draws the bottom bar, the bar stays put over the page and refracts it with
- * nothing captured and nothing to keep in sync.
- */
+/** A screen of the app, for the panels that used to be bottom sheets. */
 object PageHost {
 
     private class Entry(val panel: Panel, val view: View, val title: String?)
 
     /**
      * Where pages are added: the frame holding the tab content, set by
-     * [MainUiLauncher][com.elitedarkkaiser.redmagic.MainUiLauncher]. Weak, because it holds a
-     * View -- an Activity on its way out must not be kept alive by this.
+     * [MainUiLauncher][com.elitedarkkaiser.redmagic.MainUiLauncher].
+     *
+     * Keyed weakly, here and in the maps below, but that alone lets nothing go: what is kept for
+     * an Activity (its views, and callbacks that close over it) points straight back at it, and a
+     * key its own value still reaches is never cleared. [detach] is what drops an Activity.
      */
     private val hosts = WeakHashMap<Activity, ViewGroup>()
     private val stacks = WeakHashMap<Activity, MutableList<Entry>>()
     private val backCallbacks = WeakHashMap<Activity, OnBackPressedCallback>()
     private val listeners = WeakHashMap<Activity, (String?) -> Unit>()
+    private val scrollListeners = WeakHashMap<Activity, (Int, Int) -> Unit>()
 
     fun attach(activity: Activity, host: ViewGroup) {
         hosts[activity] = host
+    }
+
+    /**
+     * Forgets [activity]: its host, its pages and everything listening on its behalf. For the
+     * Activity's onDestroy -- without it each closed Activity, and every view it had, stays in
+     * memory for as long as the app's process does.
+     */
+    fun detach(activity: Activity) {
+        hosts.remove(activity)
+        stacks.remove(activity)
+        backCallbacks.remove(activity)?.remove()
+        listeners.remove(activity)
+        scrollListeners.remove(activity)
     }
 
     /**
@@ -73,6 +68,15 @@ object PageHost {
         listener(topTitle(activity))
     }
 
+    /**
+     * Told each time the open page's content moves: by how much, in px and positive for scrolling
+     * down, and how far it then is from its top. The bottom bar folds out of the way on this, the
+     * same as it does on the tabs' own scrolling.
+     */
+    fun onPageScrolled(activity: Activity, listener: (deltaPx: Int, scrollY: Int) -> Unit) {
+        scrollListeners[activity] = listener
+    }
+
     /** Backs out of the open page, for the bar's own back control. */
     fun popTop(activity: Activity) {
         val top = stacks[activity]?.lastOrNull() ?: return
@@ -85,10 +89,25 @@ object PageHost {
         listeners[activity]?.invoke(topTitle(activity))
     }
 
-    fun push(activity: Activity, content: View, cancelable: Boolean): Panel {
+    fun push(activity: Activity, content: View, cancelable: Boolean): Panel =
+        show(activity, content, cancelable, replacing = null)!!
+
+    /**
+     * Swaps [old]'s page for a fresh one built from [content], in the same place in the stack and
+     * without the open animation or sound. For a page whose own controls changed the theme: its
+     * views were drawn with the old colours, and rebuilding it is the only way to repaint them.
+     * Null, with nothing done, when [old] is no longer open.
+     */
+    fun replace(activity: Activity, old: Panel, content: View): Panel? =
+        show(activity, content, old.cancelable, replacing = old)
+
+    private fun show(activity: Activity, content: View, cancelable: Boolean, replacing: Panel?): Panel? {
         val host = hosts[activity]
             ?: activity.findViewById(android.R.id.content)
             ?: throw IllegalStateException("No host to put a page in")
+        val replaceAt = replacing?.let { old ->
+            stacks[activity]?.indexOfFirst { it.panel === old }?.takeIf { it >= 0 } ?: return null
+        }
 
         val m3 = M3(activity)
         val page = FrameLayout(activity).apply {
@@ -105,31 +124,53 @@ object PageHost {
 
         val panel = Panel(cancelable) { remove(activity, page) }
 
-        val column = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
+        val column = CoordinatorLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
         val title = hoistTitle(content)
-        column.addView(titleBar(activity, m3, title))
+        val pinned = findPinned(content)
+        // Share one scrolling app bar across every detail page, including pages with their own
+        // app list. Nested scrolling keeps the list virtualized and gives it the space released
+        // by the title, without moving filters or controls into a second scrolling container.
+        val appBar = AppBarLayout(activity).apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            elevation = 0f
+            stateListAnimator = null
+            setLiftOnScroll(false)
+            val bar = titleBar(activity, m3, title)
+            addView(bar, AppBarLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL })
+            if (pinned != null) {
+                val holder = PinnedHolder(activity, m3, pinned, bar)
+                addView(holder, AppBarLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+                holder.fit(activity.resources.configuration)
+            }
+        }
+        column.addView(appBar, CoordinatorLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         // Pulled out before content goes into the column: see [ActionRow][M3Dialog.ActionRow] for
         // why a stacked row costs the scrollable content more than its own height, and
         // [pinActionRow] for where it goes instead. A panel with no such row is untouched.
         val actionRow = takeActionRow(content)
-        // Everything gets the rest of the height, scrolling or not.
-        //
-        // WRAP_CONTENT here was wrong in a way that only showed up on the panels built as a column
-        // of [scrolling region][action row]: with nothing bounding the column, the scrolling
-        // region fell back on the height it had asked for -- a fraction of the screen, guessed
-        // back when these were sheets -- and the action row under it was pushed off the bottom of
-        // the page. Giving the column the page's own remaining height is what lets those regions
-        // ask for "whatever is left" instead of guessing, and a short panel stretched to fill lays
-        // its children out from the top exactly as it did before.
-        val fills = content is NestedScrollView || content is ScrollView
+        // Short forms also need a nested-scrolling child so their heading follows the same
+        // gesture. Existing list/scroller pages retain their original containers.
+        val pageContent = if (M3Dialog.findUnderBar(content) == null)
+            M3Dialog.scroll(activity, content) else content
+        M3Dialog.findUnderBar(pageContent)?.isNestedScrollingEnabled = true
+        // The scrolling behavior measures the content below the expanded heading and lets it
+        // occupy the released space as the heading scrolls off screen.
+        val fills = pageContent is NestedScrollView || pageContent is ScrollView
         column.addView(
-            content,
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            pageContent,
+            CoordinatorLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ).apply { behavior = AppBarLayout.ScrollingViewBehavior() }
         )
         page.addView(column)
         if (actionRow != null) pinActionRow(page, actionRow, m3)
@@ -137,40 +178,24 @@ object PageHost {
         // Where the room for the bar (and, when there is one, the pinned action row above it)
         // goes -- which decides whether the page floats over both or just sits above a reserved
         // strip.
-        //
-        // Content that scrolls edge to edge gets it inside the scrolling region, which is exactly
-        // where the tabs put theirs (see MainUiLauncher): padding inside scrolled content is
-        // travel, so the last row rises clear of the bar at the end of the scroll while everything
-        // before it passes underneath. This is the shape a bare `M3Dialog.scroll(...)` panel has
-        // -- no action row, [actionRow] is null -- and it is unchanged from before.
-        //
-        // A panel with an action row is never this shape: every one of them wraps its scroller in
-        // [M3Dialog.panel], so `content` here is that wrapper, not the scroller itself, and
-        // [scrolled] is null. Its clearance is viewport, not travel -- the page reserves the room
-        // at the bottom, [column] gets less height as a result, and the scroller inside `content`
-        // is handed whatever [column] has left, the same weighted division that already keeps it
-        // off the title bar. That is a plain measurement the layout system does for free, which is
-        // why this is the version that does not collide: the alternative, tried in 2.8.5, added
-        // the row's height as extra padding *inside* the scrolled content instead, and a value
-        // read off a view before that view has been laid out is a race, not a number.
-        val scrolled = (content as? ViewGroup)?.takeIf { fills }?.getChildAt(0)
+        val scrolled = (pageContent as? ViewGroup)?.takeIf { fills }?.getChildAt(0)
         // A panel that is a few fixed controls over a list that scrolls on its own -- De-Bloat,
         // Processes -- marks that list (M3Dialog.scrollsUnderBar). With no action row to pin, it
         // gets the tabs' treatment too: the page stops reserving a strip at the bottom, the list
         // runs to the bottom edge of the screen, under the back bar and the navigation bar, and
-        // its own bottom padding is the travel that lets its last row rise clear of both. Left to
-        // the page's reserved strip, the list stopped at a line above the bar and the strip under
-        // it showed nothing but background -- the "blocked" band at the bottom of those screens.
-        //
-        // Every page that has somewhere to scroll now does this, pinned action row or not: the
-        // band a reserved strip left under the content -- background, and nothing on it -- read
-        // as something stuck behind the back bar. A pinned row floats over the scrolling content
-        // the way the back bar does, and the scroller's padding covers both of them.
-        val underBar = if (fills) null else M3Dialog.findUnderBar(content)
+        // its own bottom padding is the travel that lets its last row rise clear of both.
+        val underBar = if (fills) null else M3Dialog.findUnderBar(pageContent)
         if (underBar != null) {
-            content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, 0)
+            pageContent.setPadding(pageContent.paddingLeft, pageContent.paddingTop, pageContent.paddingRight, 0)
             (underBar as? ViewGroup)?.clipToPadding = false
         }
+        // When everything already fits under the expanded title, the title stays put and nothing
+        // moves. Without this the app bar collapsed on any drag, so a page that needed no
+        // scrolling still scrolled.
+        val scroller = underBar ?: pageContent.takeIf { fills }
+        (appBar.layoutParams as CoordinatorLayout.LayoutParams).behavior =
+            FitAwareAppBarBehavior { contentFits(column, appBar, pageContent, scroller) }
+        trackScroll(activity, appBar, scroller)
         // Last known inset values, read by [recompute] whichever of the two things below calls it:
         // a fresh window inset (rotation, IME) or the action row's own first real measurement.
         // Neither is known at push() time, so both start at zero and correct once the real numbers
@@ -185,12 +210,6 @@ object PageHost {
             // rather than sitting on it. The row needs no margin of its own as a result: page's
             // padding already puts its bottom edge exactly barTop above the true bottom, which is
             // where the glass bar is.
-            //
-            // The room the row itself needs comes out of [column] instead, on the far side of that
-            // shared padding, where it only ever affects `content`'s own weighted share -- never
-            // the row, which is column's *sibling* in [page], not its child.
-            // Sideways, the extra gutter a wider window gets (M3.extraGutterPx): zero on a phone
-            // held upright, the 24dp margin and a capped column past that.
             val side = m3.extraGutterPx()
             val travel = scrolled ?: underBar
             val rowRoom = if (actionRow != null) actionRow.height + m3.dp(ROW_GAP_DP) else 0
@@ -228,12 +247,6 @@ object PageHost {
         // may well have run ahead of (insets and the first layout race each other). Corrected once
         // more here rather than inside the insets callback itself, which runs again on every future
         // inset change and would otherwise stack a fresh listener on the row each time.
-        //
-        // Posted, and only when the row's height has actually changed: this listener runs in the
-        // middle of a layout pass, and resizing the scroller (or the row's own margin) from in
-        // there is a requestLayout during layout -- which Android defers and can drop, leaving
-        // parts of the page measured but never laid out or drawn. That was the System theme
-        // page opening with blank gaps where its tiles should be.
         var rowHeight = -1
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         actionRow?.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
@@ -244,10 +257,20 @@ object PageHost {
         }
 
         val stack = stacks.getOrPut(activity) { mutableListOf() }
-        // What this page stands in front of: the page below it, or -- for the first -- the tabs.
-        cover(host, stack.lastOrNull()?.view, hidden = true)
-
-        host.addView(page)
+        if (replaceAt != null) {
+            // Where the old page was, shown or covered as it was, and nothing else moves.
+            val old = stack[replaceAt]
+            val at = host.indexOfChild(old.view)
+            page.visibility = old.view.visibility
+            old.panel.discard()
+            host.removeView(old.view)
+            if (at >= 0) host.addView(page, at) else host.addView(page)
+            stack[replaceAt] = Entry(panel, page, title)
+        } else {
+            // What this page stands in front of: the page below it, or -- for the first -- the tabs.
+            cover(host, stack.lastOrNull()?.view, hidden = true)
+            host.addView(page)
+        }
         // The window handed its insets out long before this page existed, and a view added
         // afterwards is not sent them again unless it asks -- without this the page never learnt
         // how tall the navigation bar is and kept only the back bar's clearance, leaving its
@@ -260,7 +283,12 @@ object PageHost {
         }
         recompute()
         ViewCompat.requestApplyInsets(page)
+        if (replaceAt != null) {
+            notify(activity)
+            return panel
+        }
         enter(page)
+        UiSounds.play(activity, UiSounds.Sound.PAGE_OPEN)
 
         stack.add(Entry(panel, page, title))
         installBackCallback(activity)
@@ -270,23 +298,43 @@ object PageHost {
     }
 
     /**
-     * Takes a panel's trailing row of buttons out of it, if it has one.
+     * Reports the page's scrolling to [onPageScrolled]'s listener.
      *
-     * Every one of these panels is built as a column ending in an action row -- see
-     * [M3Dialog.ActionRow] for why that costs the scrollable content more than the row's own
-     * height. Nothing about the panels themselves changes: they still add the row last, the same
-     * call they always made. This is what turns "last" into "found."
-     *
-     * Only finds it when it is [content]'s own direct last child. A panel that calls
-     * `M3Dialog.show(activity, M3Dialog.scroll(activity, panel))` hands this a NestedScrollView
-     * whose one child is `panel`, not `panel`'s own last child -- the row is a grandchild here,
-     * not a child, and this looks one level too shallow to find it. That is a deliberate scope
-     * limit rather than a bug worth widening yet: it means those panels (Fan LED, Logo LED,
-     * Charging LED, Trigger setup, Call lighting, Game mode) keep their row stacked exactly as
-     * before, which is safe -- `last.tag` is simply never [M3Dialog.ActionRow] for them, so this
-     * returns null and changes nothing -- rather than silently mispositioning a row on panels this
-     * was never checked against.
+     * A page moves in two parts. First its title scrolls off, which is the app bar's doing and
+     * leaves the scroller where it was; only then does the scroller itself move. Both are the
+     * page scrolling, so the two are added into one distance from the top.
      */
+    private fun trackScroll(activity: Activity, appBar: AppBarLayout, scroller: View?) {
+        var titleGone = 0
+        var last = 0
+        fun report() {
+            val now = titleGone + (scroller?.let { scrolledBy(it) } ?: 0)
+            val delta = now - last
+            if (delta == 0) return
+            last = now
+            scrollListeners[activity]?.invoke(delta, now)
+        }
+        appBar.addOnOffsetChangedListener(AppBarLayout.OnOffsetChangedListener { _, offset ->
+            titleGone = -offset
+            report()
+        })
+        // The values a list passes here are placeholders, which is why they are not used: where
+        // the scroller has got to is read from the scroller.
+        scroller?.setOnScrollChangeListener { _, _, _, _, _ -> report() }
+    }
+
+    /** How far [scroller] is from its top, in px. */
+    private fun scrolledBy(scroller: View): Int = when (scroller) {
+        // A list does not scroll its own canvas, it moves its rows, so this is worked out from
+        // the first row showing. Exact while the rows are all one height.
+        is android.widget.AbsListView -> scroller.getChildAt(0)?.let { first ->
+            val divider = (scroller as? android.widget.ListView)?.dividerHeight ?: 0
+            scroller.firstVisiblePosition * (first.height + divider) - first.top + scroller.paddingTop
+        } ?: 0
+        else -> scroller.scrollY
+    }
+
+    /** Takes a panel's trailing row of buttons out of it, if it has one. */
     private fun takeActionRow(content: View): View? {
         val column = content as? ViewGroup ?: return null
         val last = column.getChildAt(column.childCount - 1) ?: return null
@@ -315,10 +363,18 @@ object PageHost {
     private fun remove(activity: Activity, view: View) {
         val host = view.parent as? ViewGroup
         val stack = stacks[activity]
-        stack?.removeAll { it.view === view }
+        // Only a page that was still open makes a sound, so a second dismiss of the same one
+        // stays quiet.
+        if (stack?.removeAll { it.view === view } == true && !activity.isFinishing) {
+            UiSounds.play(activity, UiSounds.Sound.TAB)
+        }
         // Uncovered before the animation rather than after it, so what the page slides off is
         // already there rather than appearing once it has gone.
-        if (host != null) cover(host, stack?.lastOrNull()?.view, hidden = false)
+        if (host != null) {
+            val revealed = stack?.lastOrNull()?.view
+            cover(host, revealed, hidden = false)
+            reveal(host, revealed)
+        }
         exit(view) { host?.removeView(view) }
         backCallbacks[activity]?.isEnabled = stack?.isNotEmpty() == true
         notify(activity)
@@ -362,18 +418,7 @@ object PageHost {
         backCallbacks[activity] = callback
     }
 
-    /**
-     * The page's own heading: the panel's name, where a tab puts its name.
-     *
-     * No back control of its own. That lives on the bottom bar, which switches into back mode for
-     * as long as a page is open -- the pattern is from github.com/sameerasw/essentials, and the
-     * reason it is better than a control up here is that the bar is already the one thing on
-     * screen that is always under a thumb. See BackGlassBar.
-     *
-     * The title is M3's large top app bar title -- headlineMedium, regular weight, 16dp in from
-     * the edge -- rather than the smaller one a sheet's headline used: the point is that this reads
-     * as a screen of the app.
-     */
+    /** The page's own heading: the panel's name, where a tab puts its name. */
     private fun titleBar(activity: Activity, m3: M3, title: String?): View =
         LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -398,7 +443,7 @@ object PageHost {
      * thing in a smaller size. Hidden rather than removed, so nothing that kept a reference to it
      * -- a header with a switch in its trailing slot -- finds it gone.
      */
-    private fun hoistTitle(content: View): String? {
+    internal fun hoistTitle(content: View): String? {
         val headline = findHeadline(content) ?: return null
         val text = headline.text?.toString()?.takeIf { it.isNotBlank() } ?: return null
         val row = headline.parent as? View
@@ -416,6 +461,60 @@ object PageHost {
         return text
     }
 
+    /** What [content], or anything in it, has asked to have kept still. See [M3Dialog.pin]. */
+    private fun findPinned(content: View): View? {
+        (content.getTag(com.elitedarkkaiser.redmagic.R.id.page_pinned) as? View)?.let { return it }
+        if (content is ViewGroup) {
+            for (i in 0 until content.childCount) findPinned(content.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * Holds what a page keeps under its title, on the page's own gutter.
+     *
+     * On a screen with the height to give a strip of it up for good, it stays still: [title]
+     * scrolls away from over it, and the rest of the page from under it. On a shorter one, as a
+     * phone turned on its side is, it goes with the page like anything else on it.
+     */
+    @SuppressLint("ViewConstructor")
+    private class PinnedHolder(
+        context: Context, private val m3: M3, pinned: View, private val title: View,
+    ) : FrameLayout(context) {
+        init {
+            setPadding(m3.dp(M3.Space.md), 0, m3.dp(M3.Space.md), m3.dp(M3.Space.xs))
+            // It may still be on the page this content was last shown as.
+            (pinned.parent as? ViewGroup)?.removeView(pinned)
+            addView(pinned, LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            super.onConfigurationChanged(newConfig)
+            fit(newConfig)
+        }
+
+        /** For once this and the title are both in the app bar, and whenever the screen changes. */
+        fun fit(config: Configuration) {
+            val still = config.screenHeightDp >= MIN_PINNED_SCREEN_DP
+            // Held still, it keeps the last of the title's own space over it, or it would end up
+            // against the top of the screen.
+            title.minimumHeight = if (still) m3.dp(PINNED_TOP_DP) else 0
+            scrolls(title, AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
+                if (still) AppBarLayout.LayoutParams.SCROLL_FLAG_EXIT_UNTIL_COLLAPSED else 0)
+            scrolls(this, if (still) AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL
+                else AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL)
+        }
+
+        private fun scrolls(view: View, flags: Int) {
+            val params = view.layoutParams as? AppBarLayout.LayoutParams ?: return
+            if (params.scrollFlags == flags) return
+            params.scrollFlags = flags
+            view.layoutParams = params
+        }
+    }
+
     private fun findHeadline(view: View): TextView? {
         if (view.tag === M3Dialog.Headline) return view as? TextView
         if (view is ViewGroup) {
@@ -427,12 +526,6 @@ object PageHost {
     }
 
     // ---- Coming and going ----
-    //
-    // Sideways, not up: a sheet rose from the bottom edge because that is where it lived, but a
-    // page replaces what is on screen, and sliding in from the side is what that reads as -- M3's
-    // shared-axis X transition. The timing is the skill's pairing for each direction: a page
-    // entering takes the emphasized-decelerate curve over medium4 (400ms); one leaving for good
-    // takes emphasized-accelerate over short4 (200ms), so the way out is quicker than the way in.
 
     /**
      * How far it travels: the shared-axis transition's 30dp. A fixed distance rather than a
@@ -461,24 +554,91 @@ object PageHost {
      */
     private const val ROW_GAP_DP = 16
 
-    private fun enter(page: View) {
-        val slide = SLIDE_DP * page.resources.displayMetrics.density
-        page.alpha = 0f
-        page.translationX = slide
-        page.animate()
-            .translationX(0f).alpha(1f)
-            .setDuration(M3.Motion.medium4)
-            .setInterpolator(M3.Motion.emphasizedDecelerate)
-            .start()
+    /** The shortest screen a page still holds anything still on. */
+    private const val MIN_PINNED_SCREEN_DP = 480
+
+    /** How far under the top of the page a pinned view comes to rest. */
+    private const val PINNED_TOP_DP = 12
+
+    /**
+     * Going back: what the closing page uncovers slides in from the left on the same Motion
+     * intensity spring a page opens with, so Q-bouncy overshoots and settles both ways.
+     */
+    private fun reveal(host: ViewGroup, target: View?) {
+        val from = -SLIDE_DP * host.resources.displayMetrics.density
+        if (target != null) {
+            MotionPrefs.slideIn(target, from)
+            return
+        }
+        val pages = stacks.values.flatten().map { it.view }
+        for (i in 0 until host.childCount) {
+            val child = host.getChildAt(i)
+            if (pages.none { it === child } && child.visibility == View.VISIBLE) {
+                MotionPrefs.slideIn(child, from)
+            }
+        }
     }
 
-    private fun exit(page: View, then: () -> Unit) {
-        val slide = SLIDE_DP * page.resources.displayMetrics.density
-        page.animate()
-            .translationX(slide).alpha(0f)
-            .setDuration(M3.Motion.short4)
-            .setInterpolator(M3.Motion.emphasizedAccelerate)
-            .withEndAction(then)
-            .start()
+    private fun enter(page: View) =
+        MotionPrefs.slideIn(page, SLIDE_DP * page.resources.displayMetrics.density)
+
+    private fun exit(page: View, then: () -> Unit) =
+        MotionPrefs.slideOut(page, SLIDE_DP * page.resources.displayMetrics.density, then)
+
+    /** True when [scroller]'s content fits below the expanded title without scrolling. */
+    private fun contentFits(column: View, appBar: View, pageContent: View, scroller: View?): Boolean {
+        if (scroller == null || column.height == 0) return false
+        val content = contentHeight(scroller) ?: return false
+        var top = 0
+        var view: View = scroller
+        while (view !== pageContent) {
+            top += view.top
+            view = view.parent as? View ?: return false
+        }
+        return appBar.height + top + content <= column.height - column.paddingBottom
+    }
+
+    private fun contentHeight(scroller: View): Int? = when (scroller) {
+        // The child's own height is no use: fillViewport stretches it to the viewport.
+        is NestedScrollView, is ScrollView -> (scroller as ViewGroup).getChildAt(0)
+            ?.let { scroller.paddingTop + it.top + usedHeight(it) + scroller.paddingBottom }
+        is android.widget.AbsListView -> scroller.takeIf {
+            it.childCount > 0 && it.firstVisiblePosition == 0 &&
+                it.lastVisiblePosition == (it.adapter?.count ?: 0) - 1
+        }?.let { it.getChildAt(it.childCount - 1).bottom + it.paddingBottom }
+        else -> null
+    }
+
+    /** How far [view]'s visible children reach, plus its bottom padding. */
+    private fun usedHeight(view: View): Int {
+        if (view !is ViewGroup || view.childCount == 0) return view.height
+        var bottom = view.paddingTop
+        for (i in 0 until view.childCount) {
+            val child = view.getChildAt(i)
+            if (child.visibility == View.GONE) continue
+            val margin = (child.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+            bottom = maxOf(bottom, child.bottom + margin)
+        }
+        return bottom + view.paddingBottom
+    }
+
+    /** The page title's scroll behaviour, switched off while the content fits. */
+    private class FitAwareAppBarBehavior(private val fits: () -> Boolean) : AppBarLayout.Behavior() {
+        init {
+            setDragCallback(object : DragCallback() {
+                override fun canDrag(appBarLayout: AppBarLayout) = !fits()
+            })
+        }
+
+        override fun onStartNestedScroll(
+            parent: CoordinatorLayout, child: AppBarLayout, directTargetChild: View,
+            target: View, nestedScrollAxes: Int, type: Int
+        ): Boolean {
+            if (fits()) {
+                if (topAndBottomOffset != 0) child.setExpanded(true, true)
+                return false
+            }
+            return super.onStartNestedScroll(parent, child, directTargetChild, target, nestedScrollAxes, type)
+        }
     }
 }

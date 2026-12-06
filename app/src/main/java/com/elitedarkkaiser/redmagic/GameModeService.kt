@@ -302,7 +302,7 @@ class GameModeService : Service() {
         val logoLedEffect = prefs.getString("logo_led_effect", "steady") ?: "steady"
         val logoLedColor = prefs.getInt("logo_led_color", 1)
 
-        val shoulderLedEnabled = prefs.getBoolean("shoulder_led_enabled", true)
+        val shoulderLedEnabled = prefs.getBoolean("shoulder_led_enabled", false)
         val shoulderLedEffect = prefs.getString("shoulder_led_effect", "breathe") ?: "breathe"
         val shoulderLedColor = prefs.getInt("shoulder_led_color", 8)
 

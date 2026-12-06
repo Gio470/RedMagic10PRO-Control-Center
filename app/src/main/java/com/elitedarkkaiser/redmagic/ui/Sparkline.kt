@@ -9,15 +9,7 @@ import android.graphics.Shader
 import android.view.View
 import android.widget.LinearLayout
 
-/**
- * The last minute or so of a reading, as a line with the area under it filled.
- *
- * A single percentage answers "now" and nothing else, which on a gaming phone is the less
- * interesting half of the question: a processor pinned at 100% for a minute and one that just
- * spiked read identically, and thermal throttling is a shape over time rather than a number. The
- * samples are whatever the poll happens to deliver, so the line is a history of readings rather
- * than of seconds -- changing the interval in Settings changes how much time it covers.
- */
+/** The last minute or so of a reading, as a line with the area under it filled. */
 class Sparkline(
     context: Context,
     private val accent: (M3) -> Int = { it.primary }

@@ -7,37 +7,22 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.elitedarkkaiser.redmagic.SystemStats
-import com.elitedarkkaiser.redmagic.xposed.ModuleStatus
 
 /**
- * Home: what the phone is doing right now, in the order you would ask.
- *
- * Whether the app can work at all ([CompatStrip], quiet unless it cannot), then the two readings
- * this phone is bought for -- heat and the fan -- as dials rather than as text, then the processor
- * and the memory with their recent history rather than only their current figure.
- *
- * The readings were small numbers in small cards of equal weight, which made the screen a list of
- * facts with nothing to look at first. A temperature is a position in a range before it is a
- * number, and a load is a shape over time before it is a percentage; drawing them that way is most
- * of what this screen is for.
+ * The phone itself over its live readings, in the same grouped, expressive cards as Hardware and
+ * Software.
  */
 object HomeTabUi {
-
     data class Refs(
-        /** Owns its own state; fed from the status poll and from this tab. */
         val compat: CompatStrip,
-        /** Heat and fan. Hidden wholesale without root -- the nodes they read need it. */
-        val vitals: LinearLayout,
+        /** Rebuilds only when access changes, retaining all live readings and expanded details. */
+        val setAvailability: (rooted: Boolean, isPro: Boolean) -> Unit,
         val tempGauge: ArcGauge,
         val fanGauge: ArcGauge,
-
-        val processor: LinearLayout,
         val cpuUsageValue: TextView,
         val cpuSparkline: Sparkline,
         val cpuDetail: TextView,
         val cpuClusters: LinearLayout,
-
-        val memory: LinearLayout,
         val ramValue: TextView,
         val ramBar: UsageBar,
         val ramDetail: TextView,
@@ -51,97 +36,74 @@ object HomeTabUi {
         val container = deps.scrollTabContainer()
         val context = container.context
         val m3 = M3(context)
-
-        // ---- Can this app work here ----------------------------------------------------------
-        val compat = CompatStrip(context, m3).apply {
-            isClickable = true
-            m3.springPress(this, pressedScale = 0.985f)
-        }
-        container.addView(compat)
-
-        val isPro = deps.isRedMagic10Pro()
-        compat.setDevice(isPro, if (isPro) "RedMagic 10 Pro" else deps.deviceCompatModelSummary())
-        val rooted = deps.hasRootAccess()
-        compat.setRoot(rooted, if (rooted) "Root access" else "No root")
-
-        // Reads a file over root, so off the main thread. Read once here and again on a recheck
-        // rather than on the status poll: it only changes across a reboot.
+        // Read over root, so off the main thread; again on a recheck rather than on the status
+        // poll, since it only changes across a reboot.
+        lateinit var compat: CompatStrip
         fun refreshModule() {
             Thread {
-                val summary = ModuleStatus.read()
+                val summary = com.elitedarkkaiser.redmagic.xposed.ModuleStatus.read()
                 compat.post {
-                    compat.setModule(
-                        summary.healthy,
-                        when {
-                            summary.healthy -> "Xposed module"
-                            !summary.loaded -> "Xposed module not loaded"
-                            else -> "Xposed module has failed hooks"
-                        }
-                    )
+                    compat.setModule(summary.healthy, when {
+                        summary.healthy -> "Loaded"
+                        !summary.loaded -> "Not loaded"
+                        else -> "Some hooks failed"
+                    })
                 }
             }.start()
         }
-        compat.setOnClickListener {
-            deps.recheckDeviceCompatibility()
-            refreshModule()
+        compat = CompatStrip(context, m3).apply {
+            onRecheck = {
+                deps.recheckDeviceCompatibility()
+                refreshModule()
+            }
         }
         refreshModule()
+        val isPro = deps.isRedMagic10Pro()
+        val rooted = deps.hasRootAccess()
+        compat.setDevice(isPro, if (isPro) "RedMagic 10 Pro" else deps.deviceCompatModelSummary())
+        if (rooted) compat.setRoot(true, "Superuser permission granted")
 
-        // ---- Heat and fan --------------------------------------------------------------------
-        val tempGauge = ArcGauge(context).apply {
-            set(0f, "--", "Temperature") { it.onSurfaceVariant }
-        }
-        val fanGauge = ArcGauge(context).apply {
-            set(0f, "--", "RPM") { it.onSurfaceVariant }
-        }
+        val tempGauge = ArcGauge(context).apply { set(0f, "--", "Temperature") { it.onSurfaceVariant } }
+        val fanGauge = ArcGauge(context).apply { set(0f, "--", "RPM") { it.onSurfaceVariant } }
+        // The phone, with those two dials and its lights beside it. All of it is set on Hardware.
+        val hero = HomeHero(context, tempGauge, fanGauge) { deps.openTab("hardware") }
 
-        val vitals = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            visibility = if (rooted && isPro) View.VISIBLE else View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = m3.dp(M3.Space.sm) }
-
-            addView(
-                gaugeCard(context, m3, "Temperature", tempGauge, M3.HomeTint.Tertiary) { deps.openTab("hardware") },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            )
-            addView(View(context), LinearLayout.LayoutParams(m3.dp(M3.Space.sm), 1))
-            addView(
-                gaugeCard(context, m3, "Fan", fanGauge, M3.HomeTint.Secondary) { deps.openTab("hardware") },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            )
-        }
-        container.addView(vitals)
-
-        // ---- Processor -----------------------------------------------------------------------
-        val cpuUsageValue = TextView(context)
+        val cpuUsageValue = reading(context, m3)
         val cpuSparkline = Sparkline(context)
         val cpuDetail = TextView(context)
-        val cpuClusters = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-
-        val processor = card(context, m3, M3.HomeTint.Primary).apply {
-            visibility = if (rooted) View.VISIBLE else View.GONE
-            addView(headline(context, m3, "Processor", cpuUsageValue, M3.HomeTint.Primary))
-            addView(cpuSparkline)
-            addView(cpuClusters)
-            addView(footnote(context, m3, cpuDetail))
+        val cpuClusters = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
-        container.addView(processor)
+        val processor = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(cpuUsageValue)
+            addView(cpuSparkline, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, m3.dp(64))
+                .apply { topMargin = m3.dp(8) })
+            cpuSparkline.contentDescription = "Recent processor load"
+            addView(cpuDetail.apply {
+                text = "--"
+                m3.styleText(this, M3.Type.bodySmall, m3.onSurfaceVariant)
+                setPadding(0, m3.dp(12), 0, 0)
+            })
+            addView(M3Dialog.textButton(context, "Show CPU details") {
+                val show = cpuClusters.visibility != View.VISIBLE
+                cpuClusters.visibility = if (show) View.VISIBLE else View.GONE
+                (cpuClusters.tag as? android.widget.Button)?.text =
+                    if (show) "Hide CPU details" else "Show CPU details"
+            }.also { cpuClusters.tag = it })
+            addView(cpuClusters)
+        }
 
-        // ---- Memory --------------------------------------------------------------------------
-        val ramValue = TextView(context)
+        val ramValue = reading(context, m3)
         val ramBar = UsageBar(context)
         val ramDetail = TextView(context)
         val swapValue = TextView(context)
         val swapBar = UsageBar(context) { it.tertiary }
-
-        val memory = card(context, m3, M3.HomeTint.Neutral).apply {
-            visibility = if (rooted) View.VISIBLE else View.GONE
-            addView(headline(context, m3, "Memory", ramValue, M3.HomeTint.Neutral))
+        val memory = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(ramValue)
             addView(ramBar)
-            // The percentage is the headline and the gigabytes are the detail: "51%" answers the
-            // question, "8.2 GB of 16 GB" answers the follow-up.
             addView(ramDetail.apply {
                 text = "--"
                 m3.styleText(this, M3.Type.bodySmall, m3.onSurfaceVariant)
@@ -149,28 +111,46 @@ object HomeTabUi {
             })
             addView(meterRow(context, m3, "Swap", swapValue, swapBar))
         }
-        container.addView(memory)
 
-        return Result(
-            view = container,
-            refs = Refs(
-                compat = compat,
-                vitals = vitals,
-                tempGauge = tempGauge,
-                fanGauge = fanGauge,
-                processor = processor,
-                cpuUsageValue = cpuUsageValue,
-                cpuSparkline = cpuSparkline,
-                cpuDetail = cpuDetail,
-                cpuClusters = cpuClusters,
-                memory = memory,
-                ramValue = ramValue,
-                ramBar = ramBar,
-                ramDetail = ramDetail,
-                swapValue = swapValue,
-                swapBar = swapBar
-            )
-        )
+        // Grid rebuilds replace card shells, while the live views keep their values and state.
+        fun reuse(view: View): (Context) -> View = {
+            (view.parent as? ViewGroup)?.removeView(view)
+            view
+        }
+        fun items(hasRoot: Boolean, supported: Boolean): List<IconifyGrid.Item> = buildList {
+            // The temperature and the fan can only be read with root, on a phone that has them.
+            val cooling = hasRoot && supported
+            if (hero.shows(cooling)) add(IconifyGrid.Item("Phone", null, Icons.HARDWARE, group = "Device",
+                order = -1, wide = true, card = { _, radii -> hero.place(radii, cooling) }))
+            add(IconifyGrid.Item("System status", null, Icons.SHIELD, group = "Device", hero = true,
+                shape = CardShape.COOKIE_9, status = { compat.summary }, extra = reuse(compat)))
+            if (hasRoot) {
+                add(IconifyGrid.Item("Processor", "Load and CPU clocks", Icons.HARDWARE,
+                    group = "Live readings", order = 11, wide = true, shape = CardShape.SOFT_BURST,
+                    tertiary = true, extra = reuse(processor)))
+                add(IconifyGrid.Item("Memory", "RAM and swap", Icons.MEMORY,
+                    group = "Live readings", order = 12, wide = true, shape = CardShape.CLOVER,
+                    extra = reuse(memory)))
+            }
+        }
+        val grid = IconifyGrid.build(context, items(rooted, isPro), chips = listOf(
+            IconifyGrid.Chip(Icons.SHIELD) { compat.verificationCount }
+        ))
+        container.addView(grid)
+        var availability = rooted to isPro
+        val setAvailability: (Boolean, Boolean) -> Unit = { hasRoot, supported ->
+            if (availability != (hasRoot to supported)) {
+                availability = hasRoot to supported
+                IconifyGrid.fill(grid, items(hasRoot, supported))
+            }
+        }
+        return Result(container, Refs(compat, setAvailability, tempGauge, fanGauge, cpuUsageValue,
+            cpuSparkline, cpuDetail, cpuClusters, ramValue, ramBar, ramDetail, swapValue, swapBar))
+    }
+
+    private fun reading(context: Context, m3: M3) = TextView(context).apply {
+        text = "--"
+        m3.styleText(this, M3.Type.headlineLarge, m3.onSurface)
     }
 
     // ---- Live updates, kept here so the views and what writes to them stay in one file ---------
@@ -212,7 +192,8 @@ object HomeTabUi {
      */
     fun applyFan(gauge: ArcGauge, level: Int?, rpm: Int?, enabled: Boolean) {
         if (!enabled || level == null) {
-            gauge.set(0f, "--", "Off") { it.onSurfaceVariant }
+            // Named, as the dial no longer has "Fan" written over it.
+            gauge.set(0f, "--", "Fan off") { it.onSurfaceVariant }
             return
         }
         gauge.set(
@@ -269,78 +250,6 @@ object HomeTabUi {
         (row.getChildAt(1) as? UsageBar)?.setPercent(percent)
     }
 
-    // ---- Building blocks ----------------------------------------------------------------------
-
-    /** Iconify's home card: a tinted container, 28dp corners, 20dp in, 16dp between cards. */
-    private fun card(context: Context, m3: M3, tint: M3.HomeTint): LinearLayout =
-        LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(m3.dp(20), m3.dp(20), m3.dp(20), m3.dp(20))
-            background = m3.cardShape(m3.homeCardColors(tint).first, HOME_CARD_CORNER)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = m3.dp(M3.Space.md) }
-        }
-
-    /** A card's name on the left and its headline figure, large, on the right. */
-    private fun headline(
-        context: Context,
-        m3: M3,
-        title: String,
-        valueView: TextView,
-        tint: M3.HomeTint
-    ): LinearLayout {
-        val fg = m3.homeCardColors(tint).second
-        valueView.text = "--"
-        // The figure the card exists to show, in the card's own content colour.
-        m3.styleText(valueView, M3.Type.titleLarge, fg)
-        valueView.isSingleLine = true
-
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(context).apply {
-                text = title
-                homeTitle(m3, this, fg)
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(valueView)
-        }
-    }
-
-    /** The card that holds one [ArcGauge]: its name above, the dial filling the rest. */
-    private fun gaugeCard(
-        context: Context,
-        m3: M3,
-        title: String,
-        gauge: ArcGauge,
-        tint: M3.HomeTint,
-        onClick: () -> Unit
-    ): LinearLayout = LinearLayout(context).apply {
-        val (bg, fg) = m3.homeCardColors(tint)
-        orientation = LinearLayout.VERTICAL
-        setPadding(m3.dp(20), m3.dp(20), m3.dp(20), m3.dp(20))
-        background = m3.filled(bg, HOME_CARD_CORNER, fg, card = true)
-        addView(TextView(context).apply {
-            text = title
-            homeTitle(m3, this, fg)
-        })
-        addView(gauge, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, m3.dp(128)
-        ).apply { topMargin = m3.dp(M3.Space.xs) })
-        setOnClickListener { onClick() }
-        // Iconify's home cards press further than its rows.
-        m3.springPress(this, pressedScale = 0.92f)
-    }
-
-    /** The line of specifications under the Processor card's live figures. */
-    private fun footnote(context: Context, m3: M3, valueView: TextView): TextView =
-        valueView.apply {
-            text = "--"
-            m3.styleText(this, M3.Type.bodySmall, m3.onSurfaceVariant)
-            setPadding(0, m3.dp(M3.Space.md), 0, 0)
-        }
-
     /** A secondary reading inside a card: its name and figure on a row, its bar beneath. */
     private fun meterRow(
         context: Context,
@@ -368,15 +277,6 @@ object HomeTabUi {
         }
     }
 
-    /** Iconify's home card title: titleLarge, ExtraBold, pulled in by half a point. */
-    private fun homeTitle(m3: M3, view: TextView, color: Int) {
-        m3.styleText(view, M3.Type.titleLarge, color)
-        view.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, 800, false)
-        view.letterSpacing = -0.5f / 22f
-    }
-
-    private const val HOME_CARD_CORNER = M3.Shape.extraLarge
-
     private const val TEMP_MIN_F = 86f
     private const val TEMP_MAX_F = 131f
     private const val TEMP_WARM_F = 104f
@@ -385,3 +285,4 @@ object HomeTabUi {
     /** What the fan's level node accepts, which is what the Cooling slider spans. */
     private const val FAN_MAX_LEVEL = 5
 }
+

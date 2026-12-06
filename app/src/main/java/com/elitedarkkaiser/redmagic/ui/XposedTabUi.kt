@@ -376,7 +376,7 @@ object XposedTabUi {
             addView(M3Dialog.header(
                 activity,
                 "Icon pack",
-                supporting = "Applied to every app, by the hook rather than by the launcher.",
+                supporting = "Used for every app.",
                 glyph = Icons.ICON_PACK
             ))
         }
@@ -389,31 +389,30 @@ object XposedTabUi {
             dialog.dismiss()
         }
 
+        // One row per pack, the chosen one ticked, as the app's other pickers are.
+        fun option(label: String, chosen: Boolean, packageName: String) = m3.row(
+            title = label,
+            glyph = Icons.ICON_PACK,
+            trailing = if (chosen) TextView(activity).apply {
+                text = Icons.CHECK
+                m3.styleGlyph(this, 16f, m3.primary)
+            } else null,
+            onClick = { choose(packageName) }
+        )
+
         if (packs.isEmpty()) {
-            panel.addView(M3Dialog.body(activity, "No icon packs are installed. Install one from " +
-                "the Play Store or F-Droid, then come back."))
+            panel.addView(M3Dialog.body(activity, "No icon packs installed. Install one, then come back."))
         } else {
             val list = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(M3Dialog.radioButton(activity, "None", current.isEmpty()).apply {
-                    setOnClickListener { choose("") }
-                })
-                packs.forEach { pack ->
-                    addView(
-                        M3Dialog.radioButton(activity, pack.label, pack.packageName == current)
-                            .apply { setOnClickListener { choose(pack.packageName) } }
-                    )
-                }
+                addView(option("None", current.isEmpty(), ""))
+                packs.forEach { pack -> addView(option(pack.label, pack.packageName == current, pack.packageName)) }
+                m3.connectRows(this)
             }
             panel.addView(M3Dialog.scroll(activity, list))
         }
 
-        panel.addView(M3Dialog.buttonRow(
-            activity,
-            M3Dialog.textButton(activity, "Close") { dialog.dismiss() }
-        ))
-
-        dialog = M3Dialog.show(activity, panel)
+        dialog = M3Dialog.drawer(activity, panel)
     }
 
     /** Mirrors icon pack settings to the hooks and restarts the launcher. Root shell, so off-thread. */

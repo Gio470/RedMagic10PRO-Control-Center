@@ -10,7 +10,13 @@ import com.elitedarkkaiser.redmagic.ui.ComposeSlider
 import com.elitedarkkaiser.redmagic.ui.CycleSwatch
 import com.elitedarkkaiser.redmagic.ui.M3
 import com.elitedarkkaiser.redmagic.ui.M3Dialog
-import com.elitedarkkaiser.redmagic.ui.ValueButtonGroup
+import com.elitedarkkaiser.redmagic.ui.Choice
+import com.elitedarkkaiser.redmagic.ui.ChoiceGroup
+import com.elitedarkkaiser.redmagic.ui.Icons
+import com.elitedarkkaiser.redmagic.ui.LightingTabUi
+import com.elitedarkkaiser.redmagic.state.LedState
+import com.elitedarkkaiser.redmagic.ui.phone3d.PhoneHero
+import com.elitedarkkaiser.redmagic.ui.phone3d.PhoneScene
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlin.math.roundToInt
 
@@ -22,18 +28,11 @@ internal object FanLedDialogUi {
 
     fun showFanLedDialog(
         activity: MainActivity,
-        originalEnabled: Boolean,
-        originalEffect: String,
-        originalColor: Int,
-        currentEnabled: () -> Boolean,
         currentEffect: () -> String,
         currentColor: () -> Int,
-        setEnabled: (Boolean) -> Unit,
         setEffect: (String) -> Unit,
         setColor: (Int) -> Unit,
         applyPreviewIfEnabled: () -> Unit,
-        applySelection: (String, Int) -> Unit,
-        disableLed: () -> Unit,
         saveState: () -> Unit,
         startFanLedService: () -> Unit,
         stopFanLedService: () -> Unit,
@@ -42,38 +41,38 @@ internal object FanLedDialogUi {
         deps: Deps,
         cycleSupported: Boolean = true,
         title: String = "Fan LED",
-        subtitle: String = "Confirmed working options for fan LED",
-        enableLabel: String = "Enable fan light"
+        subtitle: String = "Choose an animation, colour or rotation. Changes apply automatically.",
+        onDismiss: () -> Unit = {}
     ) {
         val m3 = M3(activity)
+        val selectionLabel = TextView(activity).apply {
+            m3.styleText(this, M3.Type.bodyMedium, m3.onSurfaceVariant)
+        }
         var dialogRefresh: (() -> Unit)? = null
-
-        val enableCheck = M3Dialog.checkBox(activity, enableLabel, currentEnabled()) { checked ->
-            setEnabled(checked)
-            if (checked) {
-                applySelection(currentEffect(), currentColor())
-            } else {
-                disableLed()
-            }
+        // The phone's fan, lit the way it is being set here whether or not the light is switched on.
+        val preview = PhoneHero.preview(activity, PhoneScene.Shot.FAN)
+        fun publish() {
+            saveState()
+            applyPreviewIfEnabled()
         }
 
         // Flow and burst were never offered, though the chip has always played them, and they are
         // what the stock app played its own presets under. Five labels is more than a phone width
         // holds, so the group wraps three and two — one connected run either way.
-        val effectsGroup = ValueButtonGroup(
+        val effectsGroup = ChoiceGroup(
             activity,
             listOf(
-                "Steady" to "steady",
-                "Breathe" to "breathe",
-                "Flashing" to "flashing",
-                "Flow" to "flow",
-                "Burst" to "burst"
+                Choice("Steady", "steady", Icons.STEADY),
+                Choice("Breathe", "breathe", Icons.BREATHE),
+                Choice("Flashing", "flashing", Icons.FLASH),
+                Choice("Flow", "flow", Icons.FLOW),
+                Choice("Burst", "burst", Icons.BURST)
             ),
-            currentEffect(),
-            maxItemsInEachRow = 3
+            currentEffect()
         ) { value ->
             setEffect(value)
-            applyPreviewIfEnabled()
+            if (currentColor() < 0 && currentColor() != FanLedCycle.CYCLE_COLOR) setColor(5)
+            publish()
             dialogRefresh?.invoke()
         }
 
@@ -102,14 +101,14 @@ internal object FanLedDialogUi {
                 if (next.isNotEmpty()) {
                     cycleColors = next
                     FanLedCycle.setColors(activity, next)
-                    applyPreviewIfEnabled()
+                    publish()
                 }
             } else {
                 setColor(colorId)
                 // Anything saved back when presets were their own thing carries no effect of its
                 // own; flow is the one the stock app played them under.
                 if (currentEffect().startsWith("preset:")) setEffect("flow")
-                applyPreviewIfEnabled()
+                publish()
             }
             dialogRefresh?.invoke()
         }
@@ -186,6 +185,7 @@ internal object FanLedDialogUi {
         var lastSolidColor = currentColor().takeIf { it != FanLedCycle.CYCLE_COLOR } ?: 5
 
         val cycleSwitch = MaterialSwitch(activity).apply {
+            m3.tintSwitch(this, Icons.CYCLE)
             isChecked = cycleSupported && currentColor() == FanLedCycle.CYCLE_COLOR
             setOnCheckedChangeListener { _, checked ->
                 if (checked) {
@@ -196,10 +196,8 @@ internal object FanLedDialogUi {
                 } else {
                     setColor(lastSolidColor)
                 }
-                // Saved as it is switched, because the rotation is previewed by the service and the
-                // service reads what is saved. Cancel puts the old state back the same way.
-                saveState()
-                applyPreviewIfEnabled()
+                // The service reads the saved selection to run the rotation.
+                publish()
                 dialogRefresh?.invoke()
             }
         }
@@ -223,7 +221,8 @@ internal object FanLedDialogUi {
                 val ms = raw.roundToInt()
                 FanLedCycle.setSpeedMs(activity, ms)
                 speedLabel.text = "Speed: ${"%.1f".format(ms / 1000f)}s"
-                applyPreviewIfEnabled()
+                preview?.fanLed(LedState(true, currentEffect(), currentColor()), FanLedCycle.colors(activity), ms)
+                publish()
             }
         )
 
@@ -257,7 +256,7 @@ internal object FanLedDialogUi {
                         setOnClickListener {
                             cycleColors = rotation
                             FanLedCycle.setColors(activity, rotation)
-                            applyPreviewIfEnabled()
+                            publish()
                             dialogRefresh?.invoke()
                         }
                     }
@@ -277,13 +276,14 @@ internal object FanLedDialogUi {
         }
 
         val panel = M3Dialog.panel(activity).apply {
-            addView(M3Dialog.title(activity, title))
-            addView(M3Dialog.body(activity, subtitle))
-            addView(enableCheck)
-            addView(m3.insetGroup("Effect").apply {
+            addView(M3Dialog.header(activity, title, subtitle, Icons.FAN))
+            // Kept in sight over the page, which is longer than the screen.
+            preview?.let { M3Dialog.pin(this, it.view) }
+            addView(selectionLabel)
+            addView(m3.insetGroup("Animation").apply {
                 addView(effectsRow)
             })
-            addView(m3.insetGroup("Color").apply {
+            addView(m3.insetGroup("Colour palette").apply {
                 addView(colorRow)
                 addView(colorRow2)
                 addView(colorRow3)
@@ -295,43 +295,19 @@ internal object FanLedDialogUi {
             })
         }
 
+        // By the page being on screen, not by its closing: a page that goes with its Activity is
+        // never told it closed.
+        if (cycleSupported) panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { FanLedCycle.picking = true }
+            override fun onViewDetachedFromWindow(v: View) {
+                FanLedCycle.picking = false
+                // A rotation tried out while charging had the lights stops with the page. Charging's
+                // own go back on, rather than the fan staying on whichever colour it had reached.
+                if (cycling() && ChargingLedState.isActive(activity)) ChargingLedState.applyChargingProfile(activity)
+            }
+        })
+
         lateinit var dialog: com.elitedarkkaiser.redmagic.ui.Panel
-
-        fun restoreOriginal() {
-            setEnabled(originalEnabled)
-            setEffect(originalEffect)
-            setColor(originalColor)
-            // Picking the rotation saves as it previews, so undoing has to save too.
-            saveState()
-
-            if (currentEnabled()) {
-                applySelection(currentEffect(), currentColor())
-            } else {
-                disableLed()
-            }
-        }
-
-        val cancelBtn = M3Dialog.textButton(activity, "Cancel") {
-            restoreOriginal()
-            dialog.dismiss()
-        }
-
-        val saveBtn = M3Dialog.filledButton(activity, "Save") {
-            saveState()
-            if (currentEnabled()) {
-                applySelection(currentEffect(), currentColor())
-            } else {
-                disableLed()
-            }
-            if (anyLedEnabled()) {
-                startFanLedService()
-            } else {
-                stopFanLedService()
-            }
-            dialog.dismiss()
-        }
-
-        panel.addView(M3Dialog.buttonRow(activity, cancelBtn, saveBtn))
 
         fun repaint() {
             effectsGroup.value = currentEffect()
@@ -367,6 +343,8 @@ internal object FanLedDialogUi {
         }
 
         fun refreshUi() {
+            selectionLabel.text = LightingTabUi.summary(LedState(true, currentEffect(), currentColor()), fan = true)
+            preview?.fanLed(LedState(true, currentEffect(), currentColor()), cycleColors, FanLedCycle.speedMs(activity))
             repaint()
             updateColorDots()
             cycleSwatch.setSwatch(cycleColors.mapNotNull { paletteHex[it] }, cycling())
@@ -384,6 +362,11 @@ internal object FanLedDialogUi {
         refreshUi()
 
         dialog = M3Dialog.show(activity, M3Dialog.scroll(activity, panel))
-        dialog.setOnCancelListener { restoreOriginal() }
+        dialog.setOnDismissListener {
+            setDialogRefresh(null)
+            if (anyLedEnabled()) startFanLedService() else stopFanLedService()
+            onDismiss()
+        }
     }
 }
+

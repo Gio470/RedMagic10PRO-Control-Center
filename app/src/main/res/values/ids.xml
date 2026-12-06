@@ -6,4 +6,11 @@
     <!-- Tag key for the list a page scrolls under the back bar and the navigation bar. See
          ui/M3Dialog.kt's scrollsUnderBar. -->
     <item name="page_scroller" type="id" />
+    <!-- Tag key by which a page's content names a view to keep still under the page's title
+         while the rest scrolls. See ui/M3Dialog.kt's pin. -->
+    <item name="page_pinned" type="id" />
+    <!-- The icon a switch shows in its thumb when on, and the one it currently shows. See
+         ui/M3.kt's tintSwitch. -->
+    <item name="switch_glyph" type="id" />
+    <item name="switch_glyph_shown" type="id" />
 </resources>

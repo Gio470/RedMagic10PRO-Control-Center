@@ -1,15 +1,6 @@
 package com.elitedarkkaiser.redmagic.ui
 
-/**
- * A handle on something the app opened: an [Expander] unfolded under a row, or -- when there is no
- * row to unfold under -- a [PageHost] screen.
- *
- * One type for both, because the caller does not care which it got. Every screen in this app opens
- * one of these through [M3Dialog.show] and closes it by name, and they have now been a bottom
- * sheet, a page and an expander without a single call site learning the difference.
- *
- * The method names are `Dialog`'s, since that is what they all said when these were sheets.
- */
+/** A shared close/cancel handle for a full [PageHost] page or a compact [CardDrawer]. */
 class Panel internal constructor(
     /** Whether backing out of it closes it. False for the ones that are waiting for an answer. */
     internal val cancelable: Boolean,
@@ -31,6 +22,9 @@ class Panel internal constructor(
 
     val isShowing: Boolean get() = !gone
 
+    /** Gone without closing: its page was swapped for a new one in place (see PageHost.replace). */
+    internal fun discard() { gone = true }
+
     private fun close(cancelled: Boolean) {
         if (gone) return
         gone = true
@@ -39,3 +33,4 @@ class Panel internal constructor(
         onDismiss?.invoke()
     }
 }
+

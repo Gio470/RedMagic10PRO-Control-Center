@@ -34,7 +34,7 @@ Each section has its own master switch and folds away when off.
 | **Triggers** | Shoulder triggers mapped to quick actions, with intent-unlock |
 | **Game trigger mapping** | Per-game L/R touch targets over the running game, with saved layouts |
 | **Haptics** | Trigger feedback strength |
-| **LED zones** | Fan ring and back logo colour/effect, live preview |
+| **LED zones** | Fan ring, back logo and trigger lights colour/effect, live preview |
 | **Game Mode** | A hardware profile applied automatically per-game |
 | **Call lighting** | LED/fan behaviour for incoming and connected calls |
 | **Charging mode** | Fan and LED behaviour while plugged in |
@@ -94,4 +94,22 @@ Home's status strip reports whether the module loaded *this* boot.
 | [Mahmud0808/ColorBlendr](https://github.com/Mahmud0808/ColorBlendr) | System theme's recolouring |
 | [khanhnguyen9872/NubiaToolkit](https://github.com/khanhnguyen9872/NubiaToolkit) | Hardware node reference |
 | [Gio470/NPatch](https://github.com/Gio470/NPatch) · [MorpheApp/morphe-manager](https://github.com/MorpheApp/morphe-manager) · [alesimula/Murine-launcher](https://github.com/alesimula/Murine-launcher) | UI patterns |
-| [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome) | Every icon in the app |
+| [sameerasw/essentials](https://github.com/sameerasw/essentials) | Edge blur and the floating back bar |
+| [Rouyashiki/YukiSU](https://github.com/Rouyashiki/YukiSU) | Motion intensity presets |
+| [ReSukiSU/ReSukiSU](https://github.com/ReSukiSU/ReSukiSU) | Key point slider and card style (GPL-3.0) |
+| [Mahmud0808/Iconify](https://github.com/Mahmud0808/Iconify) | Model for Settings and the setup guide |
+| [Colorata/WallMan](https://gitlab.com/colorata/wallman) | Idea for the tilting icon |
+| [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome) | Every icon in the app (CC BY 4.0, font SIL OFL 1.1; licence ships in the APK) |
+| [REDMAGIC wallpapers](https://global.redmagic.gg/blogs/news/get-all-your-redmagic-wallpapers) | The picture on the 3D phone's screen. It belongs to REDMAGIC and is not under this project's licence. |
+
+---
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## Licence
+
+GNU General Public License v3.0. See [LICENSE](LICENSE).
+
+One file is not covered by it: `app/src/main/assets/phone3d/screen.jpg` is a REDMAGIC wallpaper and stays REDMAGIC's. See the notice beside it.

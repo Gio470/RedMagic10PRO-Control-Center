@@ -38,16 +38,12 @@ object SystemThemeUi {
      * press. Switching it off clears the overlay at once either way -- it is the way back out,
      * and a way back out you have to confirm is not one.
      */
-    fun master(activity: Activity): IconifyCard.Master = IconifyCard.Master(
+    fun master(activity: Activity): IconifyGrid.Master = IconifyGrid.Master(
         read = { enabledCache ?: SystemThemePrefs.enabled(activity).also { enabledCache = it } },
         write = { on ->
             SystemThemePrefs.setEnabled(activity, on)
             enabledCache = on
-            android.widget.Toast.makeText(
-                activity,
-                if (on) "Applying the system theme…" else "Clearing the system theme…",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            UiToast.info(activity, if (on) "Applying the system theme" else "Clearing the system theme")
             Thread {
                 // One at a time, and each doing whatever the preference says *now* rather than
                 // what it said when its thread started: two quick flips otherwise race, and an
@@ -62,9 +58,8 @@ object SystemThemeUi {
                     }
                 }
                 activity.runOnUiThread {
-                    android.widget.Toast.makeText(
-                        activity, result.detail, android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    if (result.ok) UiToast.success(activity, result.detail)
+                    else UiToast.error(activity, result.detail)
                 }
             }.start()
         }
@@ -161,12 +156,13 @@ object SystemThemeUi {
             tag = null
             addView(preview)
             addView(previewSummary)
-            addView(ValueButtonGroup(
-                context = activity,
-                entries = listOf("Light preview" to false, "Dark preview" to true),
-                selected = previewDark,
-                onSelect = { selected -> previewDark = selected; updatePreview() }
-            ).view)
+            addView(ChoiceGroup(
+                activity,
+                listOf(Choice("Light preview", false), Choice("Dark preview", true)),
+                previewDark
+            ) { selected -> previewDark = selected; updatePreview() }.view, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
         }
 
         // ---- ramps --------------------------------------------------------------------------
@@ -292,7 +288,7 @@ object SystemThemeUi {
             if (colours.isEmpty()) {
                 colourGrid.addView(IconifyKit.emptyState(
                     activity,
-                    "This wallpaper publishes no colours. Pick a basic one instead.",
+                    "This wallpaper has no colors. Pick a basic one.",
                     Icons.PAINTBRUSH
                 ))
                 return
@@ -338,15 +334,14 @@ object SystemThemeUi {
 
         val colorsCard = m3.block("Theme color", Icons.COLOR_PALETTE).apply { tag = null }
         body.addView(colorsCard)
-        colorsCard.addView(ValueButtonGroup(
-            context = activity,
-            entries = listOf("Wallpaper colors" to true, "Basic colors" to false),
-            selected = showingWallpaper,
-            onSelect = { wallpaper ->
-                showingWallpaper = wallpaper
-                renderColours()
-            }
-        ).view, LinearLayout.LayoutParams(
+        colorsCard.addView(ChoiceGroup(
+            activity,
+            listOf(Choice("Wallpaper colors", true), Choice("Basic colors", false)),
+            showingWallpaper
+        ) { wallpaper ->
+            showingWallpaper = wallpaper
+            renderColours()
+        }.view, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         colorsCard.addView(colourGrid)

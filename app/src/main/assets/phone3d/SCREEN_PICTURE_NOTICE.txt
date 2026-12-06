@@ -1,0 +1,4 @@
+screen.jpg, the picture on the 3D phone's screen
+Source: https://global.redmagic.gg/blogs/news/get-all-your-redmagic-wallpapers
+It is a wallpaper REDMAGIC published for its phones. It belongs to REDMAGIC (nubia) and is shown here unchanged apart from its metadata being removed.
+It is not covered by this project's GPL-3.0 licence, and no right to it is passed on. To build without it, put any other picture in its place under the same name.

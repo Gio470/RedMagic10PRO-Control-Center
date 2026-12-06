@@ -10,16 +10,6 @@ import android.widget.TextView
 /**
  * A section gated by a master switch: a card carrying the title and the switch, and beneath it
  * everything that switch governs, which folds away when it is off.
- *
- * Hidden rather than greyed out. A disabled control still occupies the screen and still has to be
- * read past to reach the next thing; on a tab with four of these, three switched off, the greyed
- * version was most of the page. Folding them away leaves a short column of cards that says what is
- * on at a glance.
- *
- * Children added after construction land in the collapsing body rather than beside the card, so a
- * call site keeps writing `sectionWithSwitch(...).apply { addView(row) }` without knowing any of
- * this. [addView] is the single funnel every other overload routes through, so overriding it is
- * enough to catch them all.
  */
 class SwitchSection(
     context: Context,
@@ -74,9 +64,10 @@ class SwitchSection(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
 
+            if (glyph != null && switch is com.google.android.material.materialswitch.MaterialSwitch) m3.tintSwitch(switch, glyph)
             if (glyph != null) {
-                addView(m3.iconChip(glyph, title, m3.onPrimaryContainer),
-                    LayoutParams(m3.dp(24), m3.dp(24))
+                addView(m3.iconChip(glyph, strong = true),
+                    LayoutParams(m3.dp(M3.Metrics.iconBox), m3.dp(M3.Metrics.iconBox))
                         .apply { marginEnd = m3.dp(M3.Metrics.listInset) })
             }
 

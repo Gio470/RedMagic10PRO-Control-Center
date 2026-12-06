@@ -9,10 +9,6 @@ import android.widget.LinearLayout
  * Turns a tab's master-switch sections into Iconify's home cards, each opening its section as a
  * page of its own -- the way an Iconify home card opens a screen that starts with its master
  * switch and carries that feature's settings under it.
- *
- * The section views themselves are kept, not rebuilt: the status poll and the switches' own
- * listeners hold references into them, so the same view moves from page to page each time its
- * card is opened, and everything bound to it keeps working.
  */
 object SectionPages {
 
@@ -24,17 +20,7 @@ object SectionPages {
         val content: View
     )
 
-    /**
-     * The card for [entry], which takes over its page's master switch when it has one.
-     *
-     * The switch moves rather than being copied: its row comes off the page, and the card carries
-     * it from then on. The switch view itself is kept, not rebuilt -- a detached View's listener
-     * still fires when something sets isChecked, and that listener is what does the feature's
-     * actual work -- so the card writes to the real switch and reads back what it settled on.
-     *
-     * A feature whose page was nothing but that switch has nothing left to open, so its card
-     * toggles instead of opening anything.
-     */
+    /** The card for [entry], which takes over its page's master switch when it has one. */
     fun item(activity: Activity, entry: Entry): IconifyGrid.Item {
         val switch = M3.MasterSwitch.find(entry.content) as? android.widget.CompoundButton
             ?: return IconifyGrid.Item(entry.title, entry.subtitle, entry.glyph) {
@@ -48,10 +34,10 @@ object SectionPages {
         // corners saying where a group begins were worked out while it was still there.
         M3(activity).connectRows(entry.content)
 
-        val master = IconifyCard.Master(
+        val master = IconifyGrid.Master(
             read = { switch.isChecked },
             // Only while the real switch would take a finger: a disabled one is either mid-write
-            // (a root round trip still in flight) or stood down (no module to do the work), and
+            // (a root round trip still in flight) or still waiting for its initial state, and
             // setting isChecked from code would go straight past that. The card reads back what
             // the switch settled on, so a refused flip springs back there too.
             write = { on -> if (switch.isEnabled) switch.isChecked = on },
@@ -62,7 +48,7 @@ object SectionPages {
         val emptyPage = (entry.content as? ViewGroup)?.childCount == 0
         return IconifyGrid.Item(
             entry.title, entry.subtitle, entry.glyph, master,
-            if (emptyPage) null else ({ open(activity, entry) })
+            onClick = if (emptyPage) null else ({ open(activity, entry) })
         )
     }
 
@@ -74,7 +60,9 @@ object SectionPages {
      * where the first of them was. Anything else in the container stays where it is.
      */
     fun convert(activity: Activity, container: ViewGroup,
-        extraItems: List<IconifyGrid.Item> = emptyList()) {
+        extraItems: List<IconifyGrid.Item> = emptyList(),
+        decorate: (IconifyGrid.Item) -> IconifyGrid.Item = { it },
+        chips: List<IconifyGrid.Chip> = emptyList()) {
         val sections = (0 until container.childCount)
             .map { container.getChildAt(it) }
             .filterIsInstance<SwitchSection>()
@@ -82,7 +70,8 @@ object SectionPages {
         val at = container.indexOfChild(sections.first())
         sections.forEach { container.removeView(it) }
         container.addView(
-            IconifyGrid.build(activity, sections.map { item(activity, entry(it)) } + extraItems),
+            IconifyGrid.build(activity,
+                (sections.map { item(activity, entry(it)) } + extraItems).map(decorate), chips = chips),
             at
         )
     }
@@ -91,7 +80,7 @@ object SectionPages {
     fun open(activity: Activity, entry: Entry) {
         (entry.content.parent as? ViewGroup)?.removeView(entry.content)
         // A feature hides its settings while it is switched off, which is what kept a tab short:
-        // a section folds its body away, and the hook-backed screens hide theirs outright. The
+        // a section folds its body away. The
         // switch is on the card now, so leaving them hidden here would only mean opening a screen
         // with nothing on it.
         val content = entry.content

@@ -12,6 +12,8 @@ local.properties
 # Compiled
 *.class
 *.kotlin_module
+.kotlin/
+__pycache__/
 
 # APK / outputs
 *.apk

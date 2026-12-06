@@ -11,13 +11,6 @@ import android.view.View
 /**
  * A reading drawn as an open arc with its value in the middle -- the shape a dial takes, for the
  * two numbers on this phone that are actually a dial: how hot it is and how hard the fan is working.
- *
- * They were small text in small cards, which is the right treatment for a number you read and a
- * wrong one for a number you glance at. An arc says "where in its range" before the digits are read
- * at all, which is the whole question being asked of a temperature.
- *
- * Drawn rather than composed, for the same reason [UsageBar] is: this sits in a plain-View tab, and
- * a ComposeView per gauge is a composition apiece for what is three arcs and two strings.
  */
 class ArcGauge(context: Context) : View(context) {
 
@@ -49,6 +42,7 @@ class ArcGauge(context: Context) : View(context) {
         this.value = value
         this.caption = caption
         this.accent = accent
+        contentDescription = "$value, $caption"
 
         if (target == this.fraction) {
             invalidate()
@@ -70,8 +64,11 @@ class ArcGauge(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
+        // Everything is sized for a dial 128dp across, and shrinks with a smaller one.
+        val scale = (minOf(width, height) / m3.dpF(FULL_SIZE_DP)).coerceIn(MIN_SCALE, 1f)
+
         // The Expressive thick indicator: 8dp, twice the standard 4dp, for a dial this size.
-        val stroke = m3.dpF(8f)
+        val stroke = m3.dpF(8f) * scale
         arc.strokeWidth = stroke
 
         // Square, centred: the arc is a circle whichever way the card it sits in is stretched.
@@ -85,7 +82,7 @@ class ArcGauge(context: Context) : View(context) {
         // past the end of their arc, so the angle kept clear has to cover the stroke as well as
         // the gap for the gap to come out at 4dp.
         val radius = size / 2f
-        val gapDegrees = Math.toDegrees(((m3.dpF(TRACK_GAP_DP) + stroke) / radius).toDouble()).toFloat()
+        val gapDegrees = Math.toDegrees(((m3.dpF(TRACK_GAP_DP) * scale + stroke) / radius).toDouble()).toFloat()
         // A floor of a couple of degrees, or a small-but-real reading draws as nothing: the round
         // cap alone is wider than the arc a 1% value would otherwise get.
         val active = if (fraction > 0f) (SWEEP_DEGREES * fraction).coerceAtLeast(2f) else 0f
@@ -107,7 +104,8 @@ class ArcGauge(context: Context) : View(context) {
         text.typeface = VALUE_FACE
         text.textAlign = Paint.Align.CENTER
         text.color = m3.onSurface
-        text.textSize = m3.dpF(VALUE_SP)
+        val valueSize = m3.dpF(VALUE_SP) * scale
+        text.textSize = valueSize
         // Centred on the glyphs rather than the baseline: text sits low in its line box, and a
         // value centred by baseline reads as sunk in a gauge whose arc is geometrically centred.
         val metrics = text.fontMetrics
@@ -116,8 +114,10 @@ class ArcGauge(context: Context) : View(context) {
         if (caption.isNotEmpty()) {
             text.typeface = CAPTION_FACE
             text.color = m3.onSurfaceVariant
-            text.textSize = m3.dpF(CAPTION_SP)
-            canvas.drawText(caption, centreX, centreY + m3.dpF(CAPTION_OFFSET), text)
+            // No smaller than can be read, so on a small dial it sits a little further down.
+            val captionSize = maxOf(m3.dpF(CAPTION_SP) * scale, m3.dpF(CAPTION_MIN_SP))
+            text.textSize = captionSize
+            canvas.drawText(caption, centreX, centreY + valueSize * 0.5f + captionSize * 0.84f, text)
         }
     }
 
@@ -132,10 +132,14 @@ class ArcGauge(context: Context) : View(context) {
         const val START_DEGREES = 135f
         const val SWEEP_DEGREES = 270f
 
-        /** headlineMedium and bodySmall sizes -- in dp, as the dial they sit in is a fixed size. */
+        /** headlineMedium and bodySmall sizes -- in dp, as they go by the dial's size and not the reader's. */
         const val VALUE_SP = 28f
         const val CAPTION_SP = 12f
-        const val CAPTION_OFFSET = 24f
+        const val CAPTION_MIN_SP = 10f
+
+        /** The size the figures above are for, and how far below it they shrink. */
+        const val FULL_SIZE_DP = 128f
+        const val MIN_SCALE = 0.55f
 
         const val TRACK_GAP_DP = 4f
 

@@ -17,19 +17,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * An HSV colour wheel: hue around it, saturation out from the middle, with a thumb you drag.
- *
- * Upstream (Gio470/Bus-tracker) uses skydoves' Compose colour picker for this. Pulling a Compose
- * picker into a tab drawn entirely in Views would have meant a ComposeView, a theme bridge and a
- * dependency for one dialog, in a dialog whose every other control is a plain View -- so the wheel
- * is drawn here instead, the same way [ArcGauge] and [Sparkline] are.
- *
- * Two shaders composed: a sweep of the hues around the circle, multiplied by a radial white-to-
- * transparent gradient that washes the middle out to grey. Value (brightness) is not on the wheel;
- * it is a slider beside it, because a wheel that dims as well would have no way to show which of
- * the two a dull patch means.
- */
+/** An HSV colour wheel: hue around it, saturation out from the middle, with a thumb you drag. */
 class ColorWheelView(context: Context) : View(context) {
 
     private val wheel = Paint(Paint.ANTI_ALIAS_FLAG)

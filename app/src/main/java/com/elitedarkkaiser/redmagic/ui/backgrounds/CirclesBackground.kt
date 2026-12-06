@@ -78,8 +78,6 @@ fun CirclesBackground(
         // Circle 2 - medium top right
         // Circle 3 - small center right
         // Circle 4 - medium bottom right
-        // Circle 5 - small bottom left
-        // Circle 6 - bottom center
         val circles = listOf(
             CircleData(0.20f  + 0.05f  * sin(t * twoPi / 8000f), 0.225f + 0.025f * sin(t * twoPi / 7000f), 400f, primaryColor,   0.05f,  0.8f),
             CircleData(0.85f  + 0.03f  * sin(t * twoPi / 9000f), 0.185f + 0.035f * sin(t * twoPi / 6500f), 280f, tertiaryColor,  0.035f, 0.6f),

@@ -6,9 +6,8 @@ import android.widget.TextView
 
 data class HardwareTabDeps(
     val scrollTabContainer: () -> LinearLayout,
-    val bodyText: (String) -> TextView,
 
-    val showTriggerSetupDialog: () -> Unit,
+    val showTriggerSetupDialog: (onChanged: () -> Unit) -> Unit,
     val enableTriggersAndService: () -> Unit,
     val disableTriggersAndService: () -> Unit,
     val isTriggersEnabled: () -> Boolean,
@@ -16,9 +15,11 @@ data class HardwareTabDeps(
 
     // Magic Key (merged in from the old Controls tab).
     val readMagicKeyModeLabel: () -> String,
-    val applyStockMagicKeyMode: (String, () -> Boolean, TextView, Button?) -> Unit,
+    val applyMagicKeyMode: (String, TextView, Button?) -> Unit,
     val disableMagicKeyMode: (TextView, Button?) -> Unit,
     val resolveMagicKeyAppLabel: (String?) -> String,
     val savedMagicKeyAppPackage: () -> String?,
-    val showMagicKeyAppPicker: (Button) -> Unit
+    val showMagicKeyAppPicker: (Button) -> Unit,
+    val magicKeyOptions: (() -> android.view.View)? = null
 )
+

@@ -28,16 +28,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * True 3D polyhedra floating in space with parallax effect.
- *
- * Each solid is defined by vertices in 3D object space, a face list (for filled rendering),
- * and an edge list (for wireframe overlay).
- * Solids drift along Lissajous paths (two independent sine frequencies per axis) so no
- * two ever follow the same trajectory.
- *
- * On patching completion all solids burst outward and spin up, then drift smoothly back.
- */
+/** True 3D polyhedra floating in space with parallax effect. */
 @Composable
 fun ShapesBackground(
     modifier: Modifier = Modifier,
@@ -63,9 +54,6 @@ fun ShapesBackground(
     // ampX/Y  - wander amplitude (normalized screen units)
     // rotSpeeds - per-axis rotation speed multipliers (X=nod, Y=yaw, Z=roll)
     // solidType - which polyhedron to render
-    // depth   - parallax depth (0=none, 1=max)
-    // scale   - rendered size in pixels
-    // colorIdx - which theme color to use (0=primary, 1=secondary, 2=tertiary)
     val configs = remember {
         listOf(
             // Top band

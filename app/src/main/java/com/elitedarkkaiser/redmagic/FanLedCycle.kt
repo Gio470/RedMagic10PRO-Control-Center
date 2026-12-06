@@ -15,6 +15,9 @@ import com.elitedarkkaiser.redmagic.storage.AppPrefs
  * dialog previews the rotation by letting the service run it, and the service reads it from here.
  */
 object FanLedCycle {
+    /** True while the Fan LED page is open. */
+    @Volatile var picking = false
+
 
     /**
      * Stands in for a colour id in [LedState.color] when the rotation is what's selected. Negative,

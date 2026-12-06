@@ -22,20 +22,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
 
 const val LOADING_FADE_OUT_MILLIS = 350
 
 /** Icon-free startup: a themed wordmark, an abstract progress indicator and the real load state. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun LoadingOverlay(
     isLoading: () -> Boolean,
     colors: GlassBottomBarColors,
-    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    isBlurEnabled: Boolean = isGlassBlurSupported(),
     message: () -> String = { "Starting up…" }
 ) {
     AnimatedVisibility(
@@ -75,9 +71,9 @@ fun LoadingOverlay(
                     fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 2.sp,
                     fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(14.dp))
-                Text("RedMagic", color = colors.onSurface, fontSize = 40.sp,
+                Text("Redmagic", color = colors.onSurface, fontSize = 40.sp,
                     lineHeight = 46.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
-                Text("Control", color = colors.accent, fontSize = 40.sp,
+                Text("Tools", color = colors.accent, fontSize = 40.sp,
                     lineHeight = 46.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp)
                 Spacer(Modifier.height(24.dp))
                 Box(Modifier.width(48.dp).height(3.dp).background(colors.accent,

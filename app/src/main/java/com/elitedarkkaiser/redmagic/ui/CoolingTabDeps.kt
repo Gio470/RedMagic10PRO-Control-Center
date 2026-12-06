@@ -5,9 +5,7 @@ import android.widget.TextView
 
 data class CoolingTabDeps(
     val scrollTabContainer: () -> LinearLayout,
-    val sectionPanel: () -> LinearLayout,
     val subtleLabel: (String) -> TextView,
-    val bodyText: (String) -> TextView,
 
     val getSelectedCurve: () -> String,
     val setSelectedCurve: (String) -> Unit,
@@ -23,22 +21,8 @@ data class CoolingTabDeps(
     val setFanPowerEnabled: (Boolean) -> Unit,
     val saveFanPowerEnabled: (Boolean) -> Unit,
 
-    /** Persists the new interval and restarts the background poll loop at it immediately. */
-
-    val getPumpEnabled: () -> Boolean,
-    val setPumpEnabled: (Boolean) -> Unit,
-    val getPumpProfile: () -> String,
-    val getAutoPumpEnabled: () -> Boolean,
-    val setAutoPumpEnabled: (Boolean) -> Unit,
-
     val startAutoFanService: () -> Unit,
     val stopAutoFanService: () -> Unit,
-    val startAutoPumpService: () -> Unit,
-    val stopAutoPumpService: () -> Unit,
-    val savePumpState: () -> Unit,
-    val saveAutoPumpState: () -> Unit,
     val refreshStatus: () -> Unit,
-    val refreshSmartPumpStatusViews: () -> Unit,
-    val buildAutoPumpStatusText: () -> Pair<String, String>,
     val updateManualCurveUiState: () -> Unit
 )

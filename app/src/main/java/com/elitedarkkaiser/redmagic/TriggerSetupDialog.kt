@@ -1,119 +1,74 @@
 package com.elitedarkkaiser.redmagic
 
 import android.content.Context
-import android.view.View
-import android.widget.LinearLayout
-import android.widget.RadioGroup
-import android.widget.Toast
+import android.widget.TextView
+import com.elitedarkkaiser.redmagic.ui.CardShape
+import com.elitedarkkaiser.redmagic.ui.Choice
+import com.elitedarkkaiser.redmagic.ui.ChoiceGroup
+import com.elitedarkkaiser.redmagic.ui.FeatureHero
+import com.elitedarkkaiser.redmagic.ui.Icons
 import com.elitedarkkaiser.redmagic.ui.M3
 import com.elitedarkkaiser.redmagic.ui.M3Dialog
-import com.elitedarkkaiser.redmagic.ui.ValueButtonGroup
+import com.elitedarkkaiser.redmagic.ui.pageNote
 
+/** What each shoulder trigger does. Changes save as they are made; the service reads them per press. */
 internal object TriggerSetupDialog {
+    val actions = listOf(
+        Choice("None", "NONE", Icons.DISABLED),
+        Choice("Volume up", "VOL_UP", Icons.VOLUME_UP),
+        Choice("Volume down", "VOL_DOWN", Icons.VOLUME_DOWN),
+        Choice("Play / pause", "MEDIA_PLAY_PAUSE", Icons.PLAY),
+        Choice("Next track", "MEDIA_NEXT", Icons.NEXT),
+        Choice("Previous track", "MEDIA_PREVIOUS", Icons.PREVIOUS)
+    )
 
-    fun show(activity: MainActivity) {
+    fun label(value: String?): String = actions.firstOrNull { it.value == value }?.label ?: "None"
+
+    /** "L: Volume down · R: Volume up", for the row that opens this page. */
+    fun summary(context: Context): String {
+        val prefs = context.getSharedPreferences("triggers", Context.MODE_PRIVATE)
+        return "L: ${label(prefs.getString("left_trigger", "VOL_DOWN"))} · " +
+            "R: ${label(prefs.getString("right_trigger", "VOL_UP"))}"
+    }
+
+    fun show(activity: android.app.Activity, onChanged: () -> Unit = {}) {
         val prefs = activity.getSharedPreferences("triggers", Context.MODE_PRIVATE)
         val m3 = M3(activity)
+        val hero = FeatureHero(activity, Icons.TRIGGERS, CardShape.CLOVER)
+        fun refreshHero() = hero.set(
+            "L  ${label(prefs.getString("left_trigger", "VOL_DOWN"))}\nR  ${label(prefs.getString("right_trigger", "VOL_UP"))}",
+            "Changes save as you tap.")
 
-        val labels = arrayOf(
-            "None",
-            "Volume Up",
-            "Volume Down",
-            "Play / Pause",
-            "Next Track",
-            "Previous Track"
-        )
-        val values = arrayOf(
-            "NONE",
-            "VOL_UP",
-            "VOL_DOWN",
-            "MEDIA_PLAY_PAUSE",
-            "MEDIA_NEXT",
-            "MEDIA_PREVIOUS"
-        )
-
-        fun indexOfValue(value: String): Int {
-            val i = values.indexOf(value)
-            return if (i >= 0) i else 0
+        fun triggerCard(title: String, glyph: String, actionKey: String, fallback: String,
+            tapsKey: String, taps: List<Int>, defaultTaps: Int) = m3.block(title, glyph).apply {
+            addView(ChoiceGroup(activity, actions, prefs.getString(actionKey, fallback) ?: fallback,
+                ChoiceGroup.Style.CHIPS) { value ->
+                prefs.edit().putString(actionKey, value).apply()
+                refreshHero()
+                onChanged()
+            }.view)
+            addView(TextView(activity).apply {
+                text = "Taps to unlock"
+                m3.styleText(this, M3.Type.labelLarge, m3.onSurfaceVariant)
+                setPadding(m3.dp(4), m3.dp(M3.Space.lg), 0, m3.dp(M3.Space.sm))
+            })
+            addView(ChoiceGroup(activity, taps.map { Choice(if (it == 1) "Single" else "$it taps", it) },
+                prefs.getInt(tapsKey, defaultTaps).coerceIn(taps.first(), taps.last())) {
+                prefs.edit().putInt(tapsKey, it).apply()
+            }.view)
         }
-
-        var leftChoice = indexOfValue(prefs.getString("left_trigger", "VOL_DOWN") ?: "VOL_DOWN")
-        var rightChoice = indexOfValue(prefs.getString("right_trigger", "VOL_UP") ?: "VOL_UP")
-        var unlockTapCount = prefs.getInt("intent_unlock_tap_count", 2).coerceIn(2, 4)
-        var leftUnlockTapCount = prefs.getInt("left_intent_unlock_tap_count", 1).coerceIn(1, 4)
-
-        /** One M3 radio list of trigger actions. */
-        fun actionGroup(checkedIndex: Int, onPicked: (Int) -> Unit): RadioGroup =
-            RadioGroup(activity).apply {
-                orientation = RadioGroup.VERTICAL
-                labels.forEachIndexed { index, label ->
-                    addView(M3Dialog.radioButton(activity, label, index == checkedIndex).apply {
-                        id = View.generateViewId()
-                        tag = index
-                    })
-                }
-                setOnCheckedChangeListener { group, checkedId ->
-                    val selected = group.findViewById<android.widget.RadioButton>(checkedId)
-                    (selected?.tag as? Int)?.let(onPicked)
-                }
-            }
-
-        /**
-         * Tap counts as a connected button group rather than radios — four horizontal radio
-         * buttons ran off the edge of a narrow dialog, and a small set of mutually exclusive
-         * values is exactly what M3 Expressive's single-select group is for.
-         */
-        fun tapCountRow(
-            counts: List<Int>,
-            initial: Int,
-            onPicked: (Int) -> Unit
-        ): View = ValueButtonGroup(
-            activity,
-            counts.map { (if (it == 1) "Single" else "$it taps") to it },
-            initial,
-            onSelect = onPicked
-        ).view
 
         val panel = M3Dialog.panel(activity).apply {
-            addView(M3Dialog.title(activity, "Trigger Mapping"))
-            addView(M3Dialog.body(activity, "Set left and right shoulder triggers independently."))
-
-            addView(m3.insetGroup("Left trigger (F7)").apply {
-                addView(actionGroup(leftChoice) { leftChoice = it })
-            })
-            addView(m3.insetGroup("Right trigger (F8)").apply {
-                addView(actionGroup(rightChoice) { rightChoice = it })
-            })
-            addView(m3.insetGroup("Left / top Intent Unlock taps").apply {
-                addView(tapCountRow(listOf(1, 2, 3, 4), leftUnlockTapCount) { leftUnlockTapCount = it })
-            })
-            addView(m3.insetGroup("Right / bottom Intent Unlock taps").apply {
-                addView(tapCountRow(listOf(2, 3, 4), unlockTapCount) { unlockTapCount = it })
-            })
+            addView(M3Dialog.header(activity, "Trigger actions", glyph = Icons.TRIGGERS))
+            addView(hero)
+            addView(triggerCard("Left trigger", Icons.ARROW_LEFT, "left_trigger", "VOL_DOWN",
+                "left_intent_unlock_tap_count", listOf(1, 2, 3, 4), 1))
+            addView(triggerCard("Right trigger", Icons.ARROW_RIGHT, "right_trigger", "VOL_UP",
+                "intent_unlock_tap_count", listOf(2, 3, 4), 2))
+            addView(pageNote(activity, "Taps to unlock apply while Intent Unlock is on: the trigger only " +
+                "acts after that many quick presses."))
         }
-
-        lateinit var dialog: com.elitedarkkaiser.redmagic.ui.Panel
-
-        val cancelBtn = M3Dialog.textButton(activity, "Cancel") { dialog.dismiss() }
-        val saveBtn = M3Dialog.filledButton(activity, "Save") {
-            prefs.edit()
-                .putString("left_trigger", values[leftChoice])
-                .putString("right_trigger", values[rightChoice])
-                .putInt("intent_unlock_tap_count", unlockTapCount)
-                .putInt("left_intent_unlock_tap_count", leftUnlockTapCount)
-                .apply()
-
-            Toast.makeText(
-                activity,
-                "Saved: Left = ${labels[leftChoice]}, Right = ${labels[rightChoice]}",
-                Toast.LENGTH_SHORT
-            ).show()
-
-            dialog.dismiss()
-        }
-
-        panel.addView(M3Dialog.buttonRow(activity, cancelBtn, saveBtn))
-
-        dialog = M3Dialog.show(activity, M3Dialog.scroll(activity, panel))
+        refreshHero()
+        M3Dialog.show(activity, M3Dialog.scroll(activity, panel))
     }
 }

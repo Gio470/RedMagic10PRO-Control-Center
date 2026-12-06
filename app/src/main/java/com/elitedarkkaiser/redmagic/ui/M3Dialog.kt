@@ -7,26 +7,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 
-/**
- * Material 3 Expressive scaffolding for this app's hand-drawn dialogs.
- *
- * Every dialog here used to hand-roll the same panel: a bordered surface at a middling corner
- * radius, a 20sp title, 13sp captions, and buttons filled with literal hex (#1E2633) that ignored
- * the Material You palette entirely. These builders are the single M3 recipe they all share —
- * a borderless tonal surface at the extraLarge end of the shape scale, the real type scale, and
- * fully-round buttons with the same spring press as the rest of the app.
- *
- * Presented as a screen in the app ([show]) rather than a dialog. These were modal bottom sheets
- * until the sheet itself was dropped; the builders below are unchanged, because what they build
- * was always just a column of content — it is the thing around it that went away. See [PageHost].
- */
+/** Material 3 Expressive scaffolding for this app's hand-drawn dialogs. */
 object M3Dialog {
 
     /**
@@ -46,11 +32,6 @@ object M3Dialog {
     /**
      * A sheet's opening line: the mark, the headline, what it is for, and anything that belongs on
      * the same line as the title.
-     *
-     * Every sheet was building this by hand and each one landed somewhere different -- some had a
-     * headline alone, some a headline over a paragraph, one a headline with a swatch pushed to the
-     * end. The icon is the part that was missing everywhere: a sheet arrives over whatever you
-     * were looking at, and a mark at the top says what opened far faster than a line of text does.
      */
     fun header(
         context: Context,
@@ -75,8 +56,8 @@ object M3Dialog {
 
                 if (glyph != null) {
                     addView(
-                        m3.iconChip(glyph, title),
-                        LinearLayout.LayoutParams(m3.dp(24), m3.dp(24))
+                        m3.iconChip(glyph),
+                        LinearLayout.LayoutParams(m3.dp(M3.Metrics.iconBox), m3.dp(M3.Metrics.iconBox))
                             .apply { marginEnd = m3.dp(M3.Metrics.listInset) }
                     )
                 }
@@ -142,18 +123,8 @@ object M3Dialog {
     /** A [header] row with something else in it: the page leaves it alone. */
     internal object HeadlineRowKept
 
-    /**
-     * Marks a panel's row of buttons, which every panel adds last.
-     *
-     * [PageHost] pulls it out of the panel and floats it over the page, the way the bottom bar
-     * floats over a tab: recovered because a *stacked* row does not just take its own height off
-     * the scrollable content, it takes that height twice -- once as the row itself, once again as
-     * the top padding ([actionRow]/[buttonRow] both add 24dp) that used to separate it from the
-     * content above. Floating the row keeps the visual gap and gives the content the second 24dp
-     * back.
-     */
+    /** Marks a panel's row of buttons, which every panel adds last. */
     internal object ActionRow
-
 
     /** Supporting text under the headline. */
     fun body(context: Context, text: String): TextView {
@@ -258,7 +229,8 @@ object M3Dialog {
                         clearing = false
                         if (hit) {
                             text?.clear()
-                            view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                            UiHaptics.perform(view, UiHaptics.Kind.TAP)
+                            UiSounds.play(view.context, UiSounds.Sound.CLICK)
                         }
                         return@setOnTouchListener true
                     }
@@ -286,34 +258,6 @@ object M3Dialog {
         return android.graphics.drawable.LayerDrawable(arrayOf(container, line)).apply {
             setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
             setLayerHeight(1, m3.dp(indicatorDp))
-        }
-    }
-
-    fun checkBox(
-        context: Context,
-        label: String,
-        checked: Boolean,
-        onChanged: (Boolean) -> Unit
-    ): CheckBox {
-        val m3 = M3(context)
-        return CheckBox(context).apply {
-            text = label
-            isChecked = checked
-            m3.styleText(this, M3.Type.bodyLarge, m3.onSurface)
-            m3.tintCompoundButton(this)
-            setPadding(m3.dp(8), m3.dp(8), 0, m3.dp(8))
-            setOnCheckedChangeListener { _, nowChecked -> onChanged(nowChecked) }
-        }
-    }
-
-    fun radioButton(context: Context, label: String, checked: Boolean): RadioButton {
-        val m3 = M3(context)
-        return RadioButton(context).apply {
-            text = label
-            isChecked = checked
-            m3.styleText(this, M3.Type.bodyLarge, m3.onSurface)
-            m3.tintCompoundButton(this)
-            setPadding(m3.dp(8), m3.dp(12), m3.dp(8), m3.dp(12))
         }
     }
 
@@ -450,6 +394,16 @@ object M3Dialog {
     }
 
     /**
+     * Has [view] kept still at the top of the page [content] is shown as: under the title, in
+     * sight while everything else scrolls beneath it. For a preview of what the page's controls
+     * set, which is no use once they have scrolled it away. [view] does not go inside [content];
+     * [PageHost] puts it in place each time the page opens.
+     */
+    fun pin(content: View, view: View) {
+        content.setTag(com.elitedarkkaiser.redmagic.R.id.page_pinned, view)
+    }
+
+    /**
      * The view a page scrolls by: one marked with [scrollsUnderBar] if there is one, otherwise the
      * first vertical scroller in the panel. A horizontal one -- a row of chips -- never counts.
      */
@@ -479,47 +433,18 @@ object M3Dialog {
         return null
     }
 
-    /**
-     * Hands [view] the sheet's vertical drags instead of the sheet itself taking them.
-     *
-     * [BottomSheetBehavior] gives a drag to the content only when it can find a child that reports
-     * nested scrolling — that is exactly what its findScrollingChild() looks for — and a plain
-     * ListView or ScrollView reports false until asked. Without this the sheet takes every drag
-     * over the list: it stutters as the two argue over a slow gesture, and a downward drag closes
-     * the sheet rather than scrolling the list.
-     */
+    /** Hands [view] the sheet's vertical drags instead of the sheet itself taking them. */
     fun scrollsInsideSheet(view: View) {
         view.isNestedScrollingEnabled = true
         view.overScrollMode = View.OVER_SCROLL_NEVER
     }
 
-    /**
-     * Shows [content] as a modal bottom sheet, under a drag handle and on this app's own surface —
-     * both of which stay put while [content] scrolls, so the handle and the rounded top corners
-     * can't slide away with a long list. The sheet's stock background is made transparent rather
-     * than left to double up an extra rectangle behind that surface.
-     *
-     * Expands fully rather than resting at a partial peek — every dialog here is a single-purpose
-     * form, not content worth browsing at a glance — but still swipes down to dismiss, unless
-     * [cancelable] is false (a confirmation the caller does not want dismissed by a stray swipe).
-     */
-    /**
-     * Opens [content] under the row that was tapped, and hands back something to close it with.
-     *
-     * This used to build a `BottomSheetDialog`: a floating card in a window of its own, over a
-     * dimmed copy of the app, with a still of the screen captured behind it so the glass had
-     * something to refract. All of that followed from it being a separate window -- a dialog
-     * cannot reach the Activity's graphics layer, so the screen behind it had to be photographed,
-     * its background cleared in three places to stop the host theme showing through, and its
-     * immersive state copied over by hand or the status bar came back the moment it took focus.
-     *
-     * None of that applies to a View in the app's own tree. It opens as a screen of the app --
-     * see [PageHost], which also explains why that, and not an inline panel, is what this content
-     * wants to be. The name and the shape of what comes back are unchanged through all of it,
-     * because every screen in this app opens one of these and they have all moved together each
-     * time.
-     */
+    /** Opens a full settings page with the app's scrolling title bar. */
     fun show(activity: Activity, content: View, cancelable: Boolean = true): Panel =
         PageHost.push(activity, content, cancelable)
+
+    /** Opens a compact task in a drawer docked to the bottom of the screen. */
+    fun drawer(activity: Activity, content: View, cancelable: Boolean = true): Panel =
+        CardDrawer.show(activity, content, cancelable)
 }
 

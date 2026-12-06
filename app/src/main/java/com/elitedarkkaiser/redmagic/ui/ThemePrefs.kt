@@ -16,6 +16,7 @@ object ThemePrefs {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     private const val KEY_GLASS_BLUR = "glass_blur"
+    private const val KEY_EDGE_BLUR = "edge_blur"
     private const val KEY_PURE_BLACK = "pure_black"
     private const val KEY_BACKGROUND_ANIMATION = "background_animation"
     private const val KEY_CUSTOM_PRIMARY = "custom_primary_color"
@@ -45,12 +46,7 @@ object ThemePrefs {
 
     /**
      * A seed colour to build the whole palette from, or null for the one baked into
-     * Theme.RedMagicRootControl.
-     *
-     * Only consulted when dynamic colour is off: the two are the same job done from different
-     * sources -- the wallpaper, or a colour picked by hand -- and Material takes one seed, not two.
-     * Stored as an opaque ARGB int; 0 is the "unset" marker rather than a real colour, since a
-     * fully transparent seed is not a thing anyone can pick.
+     * Theme.RedmagicTools.
      */
     fun customPrimaryColor(context: Context): Int? =
         prefs(context).getInt(KEY_CUSTOM_PRIMARY, 0).takeIf { it != 0 }
@@ -59,18 +55,7 @@ object ThemePrefs {
         prefs(context).edit().putInt(KEY_CUSTOM_PRIMARY, color ?: 0).apply()
     }
 
-    /**
-     * How the palette is derived from the seed, as a [Palette.Style] name.
-     *
-     * The default is AUTO, which is the answer to "I picked a bright yellow and it did not
-     * apply": Material's tonal-spot scheme throws the seed's chroma away and rebuilds the accent
-     * at a fixed, fairly muted saturation, so a vivid yellow comes back as #D4C871. That is right
-     * for a wallpaper colour -- it is what the system itself does, and a wallpaper is a whole
-     * image rather than a chosen shade -- and wrong for a colour someone picked on purpose. AUTO
-     * draws that line: tonal spot for the wallpaper and the built-in seed, vibrant for a hand-
-     * picked one, which holds the chroma (#DBC900 for the same yellow). Any style can still be
-     * chosen outright.
-     */
+    /** How the palette is derived from the seed, as a [Palette.Style] name. */
     fun paletteStyle(context: Context): String =
         prefs(context).getString(KEY_PALETTE_STYLE, Palette.Style.AUTO.name)
             ?: Palette.Style.AUTO.name
@@ -85,6 +70,14 @@ object ThemePrefs {
 
     fun setUseDockedBar(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_DOCKED_BAR, value).apply()
+    }
+
+    /** Blurs content as it scrolls under the top edge and the bottom bar, after essentials. */
+    fun useEdgeBlur(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_EDGE_BLUR, true)
+
+    fun setUseEdgeBlur(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EDGE_BLUR, value).apply()
     }
 
     fun useGlassBlur(context: Context): Boolean =

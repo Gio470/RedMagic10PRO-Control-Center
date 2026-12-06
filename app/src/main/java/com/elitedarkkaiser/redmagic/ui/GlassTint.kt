@@ -2,42 +2,43 @@ package com.elitedarkkaiser.redmagic.ui
 
 import com.google.android.material.color.utilities.Hct
 
-/**
- * The colour a pane of glass is washed with, and how opaque that wash is at a given Tint.
- *
- * ## Why this exists
- *
- * Tint "worked" in the Glass playground and nowhere else, and the reason was not the plumbing --
- * the value reached every bar and every sheet. It was the colour being painted. The bars washed
- * themselves with `surfaceContainerLow`, which a generated palette puts about eight RGB levels
- * from `surface`: the bar was painting the background over the background, so the slider's whole
- * 0..60% travel moved it by four levels. In the playground the same wash sits over a saturated
- * test card, where any opacity at all is obvious -- hence "it only works in the playground".
- *
- * So the wash has to be a tone the background is *not*. It is derived from the surface rather than
- * taken from the ramp so it holds up under a wallpaper palette, Pure Black and a light theme
- * alike: lift the surface well clear of itself in a dark theme, drop it in a light one, and keep
- * its hue and chroma so the glass still belongs to the palette.
- */
+/** The colour a pane of glass is washed with, and how opaque that wash is at a given Tint. */
 object GlassTint {
 
     /** The floating bar, the docked bar and the settings button: from near-clear to near-solid. */
     const val BAR_MIN_ALPHA = 0.04f
     const val BAR_MAX_ALPHA = 0.78f
 
-    /**
-     * Tone the wash sits at, relative to the surface it is drawn over.
-     *
-     * The first version of this lifted a dark surface by 24 tones and let the alpha run to 0.94,
-     * which made the slider unmistakable and the app foggy: a light neutral at two-thirds opacity
-     * is a sheet of milk over the blur and the refraction, and burying those is the opposite of
-     * what the Tint slider is for. Half that lift, and a ceiling well short of opaque, keeps the
-     * material visible at every setting.
-     */
+    /** Tone the wash sits at, relative to the surface it is drawn over. */
     private const val DARK_LIFT = 16.0
     private const val DARK_CEILING = 34.0
     private const val LIGHT_DROP = 11.0
     private const val LIGHT_FLOOR = 78.0
+
+    /**
+     * The same for a wash in the theme's colour. Further from the surface than the neutral wash
+     * is, because a colour only reads as one with some light in it: at the neutral wash's tone a
+     * dark theme's blue is navy, and through glass at an ordinary Tint that is black.
+     *
+     * The numbers were checked against the labels a bar carries, with Material's own colour
+     * maths: eight seed colours through five palette styles, the wash at the top of the Tint
+     * slider over the plain surface. The lowest contrast any of them left was 7.1:1 for primary
+     * text in a dark theme and 11.4:1 in a light one, 5.4:1 and 6.2:1 for the unselected tab, and
+     * 4.5:1 and 3.7:1 for the selected tab's accent. The neutral wash leaves that accent 4.2:1 in
+     * a light theme, so the last figure is the palette's doing more than this wash's.
+     */
+    private const val THEMED_DARK_LIFT = 30.0
+    private const val THEMED_DARK_CEILING = 40.0
+    private const val THEMED_LIGHT_DROP = 16.0
+    private const val THEMED_LIGHT_FLOOR = 78.0
+
+    /**
+     * How saturated that wash is, against the accent it is taken from. More than the accent, as
+     * most of it is lost to being see-through, but in proportion to it and not up to a floor: a
+     * theme chosen to be muted gets muted glass, and a monochrome one gets grey glass.
+     */
+    private const val THEMED_CHROMA_GAIN = 1.4
+    private const val THEMED_CHROMA_MAX = 64.0
 
     /**
      * Bends the slider's travel towards the clear end. The top of the range has to reach a solid
@@ -51,6 +52,9 @@ object GlassTint {
     // never ask in the same frame.
     private var cachedKey = 0L
     private var cachedWash = 0
+    private var themedKey = 0L
+    private var themedLight = false
+    private var themedWash = 0
 
     /**
      * The opaque colour to wash a pane of [surface] with. Alpha in the result is 0xFF -- how much
@@ -73,6 +77,31 @@ object GlassTint {
     }
 
     /**
+     * The opaque colour to wash a pane with when the glass takes the theme's colour: [accent]'s
+     * hue, at a tone that sits over [surface] the way glass does. As with [wash], how much of it
+     * lands is [alphaFor]'s business.
+     */
+    @Synchronized
+    fun themedWash(surface: Int, accent: Int, isLight: Boolean): Int {
+        val key = (surface.toLong() shl 32) or (accent.toLong() and 0xFFFFFFFFL)
+        if (key == themedKey && isLight == themedLight && themedWash != 0) return themedWash
+        val from = Hct.fromInt(accent)
+        val under = Hct.fromInt(surface)
+        val tone = if (isLight) {
+            (under.tone - THEMED_LIGHT_DROP).coerceAtLeast(THEMED_LIGHT_FLOOR)
+        } else {
+            (under.tone + THEMED_DARK_LIFT).coerceAtMost(THEMED_DARK_CEILING)
+        }
+        val chroma = (from.chroma * THEMED_CHROMA_GAIN).coerceAtMost(THEMED_CHROMA_MAX)
+        // Hct brings the chroma down to what the display can show at that tone, hue kept.
+        val result = Hct.from(from.hue, chroma, tone).toInt()
+        themedKey = key
+        themedLight = isLight
+        themedWash = result
+        return result
+    }
+
+    /**
      * Maps the stored Tint (0..[GlassPrefs.MAX_TINT]) onto the opacity range a given kind of pane
      * can use, along [CURVE].
      */
@@ -81,13 +110,27 @@ object GlassTint {
         return minAlpha + Math.pow(fraction.toDouble(), CURVE).toFloat() * (maxAlpha - minAlpha)
     }
 
-    /** [wash] and [alphaFor] together, as one ARGB colour ready to draw. */
-    fun colorFor(surface: Int, isLight: Boolean, tint: Float, minAlpha: Float, maxAlpha: Float): Int {
+    /**
+     * The wash and [alphaFor] together, as one ARGB colour ready to draw. The wash is [wash], or
+     * [themedWash] when there is an [accent] to take it from.
+     */
+    fun colorFor(
+        surface: Int,
+        isLight: Boolean,
+        tint: Float,
+        minAlpha: Float,
+        maxAlpha: Float,
+        accent: Int? = null
+    ): Int {
         val alpha = (alphaFor(tint, minAlpha, maxAlpha) * 255f).toInt().coerceIn(0, 255)
-        return (alpha shl 24) or (wash(surface, isLight) and 0x00FFFFFF)
+        val colour = if (accent != null) themedWash(surface, accent, isLight) else wash(surface, isLight)
+        return (alpha shl 24) or (colour and 0x00FFFFFF)
     }
 
-    /** The wash for a bottom bar or the settings button. */
-    fun bar(surface: Int, isLight: Boolean, tint: Float): Int =
-        colorFor(surface, isLight, tint, BAR_MIN_ALPHA, BAR_MAX_ALPHA)
+    /**
+     * The wash for a bottom bar or the settings button. In the theme's colour when given the
+     * [accent] to take it from, which is what Dynamic tint does.
+     */
+    fun bar(surface: Int, isLight: Boolean, tint: Float, accent: Int? = null): Int =
+        colorFor(surface, isLight, tint, BAR_MIN_ALPHA, BAR_MAX_ALPHA, accent)
 }

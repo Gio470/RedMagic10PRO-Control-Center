@@ -71,20 +71,12 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|keyboardHidden|density|screenSize|smallestScreenSize|screenLayout|assetsPaths">
+            android:configChanges="orientation|keyboardHidden|density|screenSize|smallestScreenSize|screenLayout|assetsPaths|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Its own window: the playground's pinch and rotate gestures want the whole screen,
-             and it records a backdrop layer of its own to refract. -->
-        <activity
-            android:name=".GlassPlaygroundActivity"
-            android:exported="false"
-            android:label="Glass playground"
-            android:configChanges="orientation|keyboardHidden|density|screenSize|smallestScreenSize|screenLayout|assetsPaths" />
 
         <!-- Full-screen placement of the L/R trigger targets; handles its own rotation so the
              pucks stay put as the user turns the phone to set each orientation's mapping. -->

@@ -1,85 +1,46 @@
 package com.elitedarkkaiser.redmagic.ui
 
 import android.app.Activity
+import android.content.Context
+import android.content.SharedPreferences
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.elitedarkkaiser.redmagic.MasterSwitches
+import com.elitedarkkaiser.redmagic.FanLedCycle
+import com.elitedarkkaiser.redmagic.state.LedState
+import com.elitedarkkaiser.redmagic.storage.AppPrefs
 import com.google.android.material.materialswitch.MaterialSwitch
 
-/**
- * Lighting: LED zones contains the zone controls and the three lighting-profile cards.
- * Charging wins over calls, calls over Game Mode, and Game Mode over the plain zones.
- *
- * Each section is gated by a master switch on its own header, so what a section governs can be
- * switched off as a whole rather than row by row.
- */
+/** Six independent Hardware cards; each feature owns its master switch and preview. */
 object LightingTabUi {
-    fun create(activity: Activity, deps: LightingTabDeps): LinearLayout {
+    data class Result(val view: LinearLayout, val lightCards: List<IconifyGrid.Item>)
+
+    fun create(activity: Activity, deps: LightingTabDeps): Result {
         val container = deps.scrollTabContainer()
         val m3 = M3(activity)
 
-        // ---- LED zones. The master darkens all three zones at once and stands the LED service
-        // down; switching it back on re-applies each zone's own saved state, so a zone the user had
-        // turned off individually stays off. The real-time preview toggle lives in here rather than
-        // in a section of its own, since it only governs the two pickers directly below it.
-        lateinit var zones: SwitchSection
-        val zonesSwitch = MaterialSwitch(activity).apply {
-            isChecked = MasterSwitches.ledZonesEnabled(activity)
-            setOnCheckedChangeListener { _, checked ->
-                zones.setExpanded(checked)
-                Thread { MasterSwitches.setLedZonesEnabled(activity, checked) }.start()
-            }
-        }
-
-        zones = m3.sectionWithSwitch(
-            "LED zones", zonesSwitch,
-            glyph = Icons.LED,
-            supporting = "LED colours, effects, and lighting profiles"
-        ).apply {
-            addView(m3.row(
-                title = "Real-time preview",
-                supporting = "Apply changes as you pick them",
-                glyph = Icons.PREVIEW,
-                trailing = switchFor(activity, deps.getRealTimePreviewEnabled()) { checked ->
-                    deps.setRealTimePreviewEnabled(checked)
-                    deps.saveRealTimePreviewEnabled(checked)
-                }
-            ))
-            addView(m3.row(title = "Fan LED", supporting = "Colour and effect for the fan ring",
-                glyph = Icons.LED, onClick = { deps.showFanLedDialog() }))
-            addView(m3.row(title = "Logo LED", supporting = "Colour and effect for the back logo",
-                glyph = Icons.LOGO, onClick = { deps.showLogoLedDialog() }))
-        }
-
+        // ---- The three automatic-lighting pages ----------------------------------------------
         lateinit var gameMode: SwitchSection
-        val gameModeSwitch = MaterialSwitch(activity).apply {
-            isChecked = MasterSwitches.gameModeEnabled(activity)
-            setOnCheckedChangeListener { _, checked ->
-                MasterSwitches.setGameModeEnabled(activity, checked)
-                gameMode.setExpanded(checked)
-            }
+        val gameModeSwitch = switchFor(activity, deps.getGameModeEnabled()) { checked ->
+            deps.setGameModeEnabled(checked)
+            gameMode.setExpanded(checked)
         }
-
+        val gameAppsLine = TextView(activity)
         gameMode = m3.sectionWithSwitch(
             "Game Mode", gameModeSwitch,
             glyph = Icons.GAME_MODE,
-            supporting = "A hardware profile applied while one of your games is in front"
+            supporting = "Hardware settings while you play"
         ).apply {
+            addView(m3.groupHeader("Games"))
             addView(m3.row(
-                title = "Selected apps",
-                supporting = deps.gameModeAppsSummary(),
+                title = "Selected games",
+                supportingView = gameAppsLine.apply { text = deps.gameModeAppsSummary() },
                 glyph = Icons.GAME_MODE,
+                trailing = chevron(activity, m3),
                 onClick = { deps.showGameModeAppPicker() }
             ))
-            addView(m3.row(
-                title = "Game profile",
-                supporting = "Hardware profile applied while a game is active",
-                glyph = Icons.PROFILE,
-                onClick = { deps.showGameModeProfileDialog() }
-            ))
+            addView(deps.gameModeEditor())
         }
 
         lateinit var callLighting: SwitchSection
@@ -87,24 +48,21 @@ object LightingTabUi {
             deps.setCallLightingEnabled(checked)
             callLighting.setExpanded(checked)
         }
-
         callLighting = m3.sectionWithSwitch(
             "Call lighting", callSwitch,
             glyph = Icons.CALLS,
-            supporting = "Applies during incoming and connected calls only"
+            supporting = "Lights for incoming and active calls"
         ).apply {
+            addView(deps.callLightingEditor())
+            addView(m3.groupHeader("Fan"))
             addView(m3.row(
                 title = "Pause fan during calls",
-                supporting = "Off during a call, restored afterwards",
+                supporting = "Turns back on when the call ends",
                 glyph = Icons.PAUSE,
                 trailing = switchFor(activity, deps.getPauseFanDuringCalls()) { checked ->
                     deps.setPauseFanDuringCalls(checked)
                 }
             ))
-            addView(m3.row(title = "Incoming call profile", glyph = Icons.CALL_INCOMING,
-                onClick = { deps.showIncomingCallProfileDialog() }))
-            addView(m3.row(title = "Connected call profile", glyph = Icons.CALL_ACTIVE,
-                onClick = { deps.showConnectedCallProfileDialog() }))
         }
 
         lateinit var chargingMode: SwitchSection
@@ -112,42 +70,88 @@ object LightingTabUi {
             deps.setChargingLedEnabled(checked)
             chargingMode.setExpanded(checked)
         }
-
         chargingMode = m3.sectionWithSwitch(
-            "Charging mode", chargingSwitch,
+            "Charging", chargingSwitch,
             glyph = Icons.CHARGING,
-            supporting = "Applies only while the device is plugged in and charging"
+            supporting = "Lights while plugged in"
         ).apply {
-            addView(m3.row(title = "Charging fan LED", glyph = Icons.FAN,
-                onClick = { deps.showChargingFanLedDialog() }))
-            addView(m3.row(title = "Charging logo LED", glyph = Icons.LOGO,
-                onClick = { deps.showChargingLogoLedDialog() }))
+            addView(deps.chargingEditor())
         }
 
-        // Not animated: this is the state the tab opens in, and folding on the first draw reads
-        // as the screen twitching rather than as anything the user did.
-        zones.setExpanded(zonesSwitch.isChecked, animate = false)
+        // Not animated: this is the state the pages open in.
         gameMode.setExpanded(gameModeSwitch.isChecked, animate = false)
         callLighting.setExpanded(callSwitch.isChecked, animate = false)
         chargingMode.setExpanded(chargingSwitch.isChecked, animate = false)
 
-        // Keep each profile's switch and page while grouping them inside LED zones.
-        zones.addView(IconifyGrid.build(activity, listOf(gameMode, callLighting, chargingMode).map {
-            SectionPages.item(activity, SectionPages.entry(it))
-        }, topMarginDp = M3.Space.md))
-        container.addView(zones)
+        // Each automatic feature is a direct section, so SectionPages gives it its own card.
+        listOf(gameMode, callLighting, chargingMode).forEach { container.addView(it) }
 
-        // Join each run of rows into one connected block.
+        val prefs = activity.getSharedPreferences(AppPrefs.PREFS_NAME, Context.MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            gameAppsLine.post { gameAppsLine.text = deps.gameModeAppsSummary() }
+        }
+        gameAppsLine.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                gameAppsLine.text = deps.gameModeAppsSummary()
+                prefs.registerOnSharedPreferenceChangeListener(listener)
+            }
+            override fun onViewDetachedFromWindow(v: View) {
+                prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            }
+        })
+
+        // The three lights open their pickers directly, without another settings page in between.
+        val lights = listOf(
+            IconifyGrid.Item("Fan LED", "Fan colours and light patterns", Icons.FAN,
+                master = IconifyGrid.Master(read = deps.getFanLedEnabled, write = deps.setFanLedEnabled),
+                onClick = deps.showFanLedDialog),
+            IconifyGrid.Item("Logo LED", "Rear logo colours and light patterns", Icons.LOGO,
+                master = IconifyGrid.Master(read = deps.getLogoLedEnabled, write = deps.setLogoLedEnabled),
+                onClick = deps.showLogoLedDialog),
+            IconifyGrid.Item("Trigger LED", "Shoulder trigger colours and light patterns", Icons.LED,
+                master = IconifyGrid.Master(read = deps.getShoulderLedEnabled, write = deps.setShoulderLedEnabled),
+                onClick = deps.showShoulderLedDialog)
+        )
         m3.connectRows(container)
         m3.tintWidgets(container)
-
-        return container
+        return Result(container, lights)
     }
 
-    /** Title (plus an optional supporting line) on the left, M3 switch on the right. */
+    /** "Breathe · Red", "Colour cycle", or "Off" -- what a light is set to, in a few words. */
+    internal fun summary(state: LedState, fan: Boolean): String {
+        if (!state.enabled) return "Off"
+        val effect = when {
+            state.effect.startsWith("preset:") -> "Preset"
+            else -> EFFECTS[state.effect] ?: state.effect.replaceFirstChar { it.uppercase() }
+        }
+        val color = when {
+            fan && state.color == FanLedCycle.CYCLE_COLOR -> "Colour cycle"
+            state.effect.startsWith("preset:") -> null
+            else -> COLORS[state.color]
+        }
+        return listOfNotNull(effect, color).joinToString(" · ")
+    }
+
+    private val EFFECTS = mapOf(
+        "steady" to "Steady", "breathe" to "Breathe", "flashing" to "Flashing",
+        "flow" to "Flow", "burst" to "Burst"
+    )
+
+    private val COLORS = mapOf(
+        1 to "Red", 3 to "Orange", 4 to "Yellow", 5 to "Green",
+        6 to "Cyan", 7 to "Blue", 8 to "Purple", 9 to "Pink"
+    )
+
+    private fun chevron(activity: Activity, m3: M3): TextView = TextView(activity).apply {
+        text = Icons.CHEVRON
+        gravity = Gravity.CENTER
+        m3.styleGlyph(this, 14f, m3.onSurfaceVariant)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
     /** A switch already wired to its listener, for [M3.row]'s trailing slot. */
     private fun switchFor(
-        activity: android.app.Activity,
+        activity: Activity,
         checked: Boolean,
         onChanged: (Boolean) -> Unit
     ): MaterialSwitch =
@@ -155,56 +159,5 @@ object LightingTabUi {
             isChecked = checked
             setOnCheckedChangeListener { _, value -> onChanged(value) }
         }
-
-    private fun switchRow(
-        activity: Activity,
-        m3: M3,
-        label: String,
-        description: String?,
-        checked: Boolean,
-        onChanged: (Boolean) -> Unit
-    ): LinearLayout {
-        val textColumn = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(activity).apply {
-                text = label
-                m3.styleText(this, M3.Type.titleMedium, m3.onSurface)
-            })
-            if (description != null) {
-                addView(TextView(activity).apply {
-                    text = description
-                    m3.styleText(this, M3.Type.bodyMedium, m3.onSurfaceVariant)
-                })
-            }
-        }
-
-        val switch = MaterialSwitch(activity).apply {
-            isChecked = checked
-            setOnCheckedChangeListener { _, nowChecked -> onChanged(nowChecked) }
-        }
-
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, m3.dp(M3.Space.xs), 0, m3.dp(M3.Space.xxs))
-            addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(View(activity), LinearLayout.LayoutParams(m3.dp(M3.Metrics.listInset), 1))
-            addView(switch)
-        }
-    }
-
-    /** A read-only "label over value" line, as the Home tab's device info card uses. */
-    private fun valueRow(activity: Activity, m3: M3, label: String, value: String): LinearLayout =
-        LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, m3.dp(12), 0, 0)
-            addView(TextView(activity).apply {
-                text = label
-                m3.styleText(this, M3.Type.titleMedium, m3.onSurface)
-            })
-            addView(TextView(activity).apply {
-                text = value
-                m3.styleText(this, M3.Type.bodyMedium, m3.onSurfaceVariant)
-            })
-        }
 }
+

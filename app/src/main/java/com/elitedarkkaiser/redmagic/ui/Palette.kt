@@ -17,44 +17,16 @@ import com.google.android.material.color.utilities.SchemeRainbow
 import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.google.android.material.color.utilities.SchemeVibrant
 
-/**
- * The app's colour scheme, generated in process from one seed colour.
- *
- * This used to come off the Activity theme, which Material had recoloured at creation -- and that
- * is why changing the palette meant recreating the Activity: a theme is resolved once, on the way
- * in, and there is no supported way to take an applied overlay back off again. Toggling dynamic
- * colour therefore looked like the app restarting.
- *
- * Material's own generator is public ([SchemeTonalSpot] is the scheme a wallpaper palette is built
- * with, [MaterialDynamicColors] is every role derived off it), so the same palette can be computed
- * here instead. Changing the seed is then a variable and a redraw rather than a new Activity, which
- * is what lets the appearance settings apply in place.
- *
- * It also means a picked colour works below Android 12, where Material's own override does not
- * exist -- only the *dynamic* source needs the system, because only the system knows the wallpaper.
- */
+/** The app's colour scheme, generated in process from one seed colour. */
 object Palette {
 
     /**
-     * The palette the app ships with: the primary from Theme.RedMagicRootControl, so "no dynamic
+     * The palette the app ships with: the primary from Theme.RedmagicTools, so "no dynamic
      * colour, nothing picked" looks exactly as the app always has.
      */
     const val DEFAULT_SEED = 0xFF3F5A7D.toInt()
 
-    /**
-     * How the seed becomes a palette.
-     *
-     * Material ships several of these and they differ far more than the name "style" suggests --
-     * the seed is a hue, and each scheme decides for itself what chroma and tone to rebuild the
-     * roles at. [TONAL_SPOT], the system's own, fixes primary at chroma 36, which is why a vivid
-     * seed comes back muted. [VIBRANT] holds the saturation. [EXPRESSIVE] and [FRUIT_SALAD] rotate
-     * the hue outright, so a yellow seed can come back pink -- surprising from a colour picker,
-     * which is why neither is the default, but both are here because they are genuinely the nicest
-     * of the set to look at.
-     *
-     * Fidelity and Content are deliberately absent: both drive primary toward the seed's own tone,
-     * and a light seed (that yellow again) then lands on white, which is not a usable accent.
-     */
+    /** How the seed becomes a palette. */
     enum class Style {
         /** Tonal spot for the wallpaper and the built-in seed, vibrant for a hand-picked colour. */
         AUTO,
@@ -172,6 +144,35 @@ object Palette {
             Style.MONOCHROME -> SchemeMonochrome(hct, dark, 0.0)
             Style.AUTO, Style.TONAL_SPOT -> SchemeTonalSpot(hct, dark, 0.0)
         }
+    }
+
+    /** The few roles the app draws with outside its own windows. See [rolesFor]. */
+    class Roles(
+        val primary: Int,
+        val onPrimary: Int,
+        val onSurface: Int,
+        val onSurfaceVariant: Int,
+        val error: Int
+    )
+
+    /**
+     * The palette as it would be in the dark theme or the light one, whichever [dark] asks for,
+     * and not whichever [context] happens to be in. A notification is drawn on the system's own
+     * surface, which follows the phone's setting, and the app can have been told to be the other
+     * way round.
+     *
+     * Built fresh each time and kept out of the cache above, which holds the one scheme the
+     * app's own screens are drawn from.
+     */
+    fun rolesFor(context: Context, dark: Boolean): Roles {
+        val scheme = build(seed(context), dark, style(context))
+        return Roles(
+            primary = roles.primary().getArgb(scheme),
+            onPrimary = roles.onPrimary().getArgb(scheme),
+            onSurface = roles.onSurface().getArgb(scheme),
+            onSurfaceVariant = roles.onSurfaceVariant().getArgb(scheme),
+            error = roles.error().getArgb(scheme)
+        )
     }
 
     /** The accent a seed would produce under a style, for previewing a choice before taking it. */
