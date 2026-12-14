@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0 (2026-12-13)
+
+### New
+
+- **LED brightness**: a slider on the Fan, Logo and Trigger LED pages, from 10% to 100%. Each light
+  keeps its brightness in Game Mode, Call lighting and Charging too.
+
+### Credits
+
+- The dimming method is from austineyoung2000's Redmagic 11 Toolbox.
+
 ## 2.0.0 (2026-12-05)
 
 ### New

@@ -574,7 +574,7 @@ internal object AboutPage {
     private val credits = listOf(
         Credit("Redmagic Control Center", "austineyoung2000", "The original project",
             Icons.LOGO, "https://github.com/austineyoung2000/Redmagic-Control-Center"),
-        Credit("Redmagic 11 Toolbox", "austineyoung2000", "Game trigger mapping, profile storage, vendor behavior",
+        Credit("Redmagic 11 Toolbox", "austineyoung2000", "Game trigger mapping, profile storage, vendor behavior, LED dimming",
             Icons.TRIGGERS, "https://github.com/austineyoung2000/Redmagic-11-Toolbox"),
         Credit("FixRedMagicWindow", "Gio470", "Floating window hooks",
             Icons.WINDOW, "https://github.com/Gio470/FixRedMagicWindow"),

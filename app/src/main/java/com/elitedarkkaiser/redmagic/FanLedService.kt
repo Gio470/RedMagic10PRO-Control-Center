@@ -97,7 +97,7 @@ class FanLedService : Service() {
                 }
                 val color = colors[index % colors.size]
                 index++
-                Thread { HardwareController.setFanLedEffect(effectName, color) }.start()
+                Thread { HardwareController.setFanLedEffect(effectName, color, keepLit = true) }.start()
                 handler.postDelayed(this, periodMs)
             }
         }.also { handler.post(it) }

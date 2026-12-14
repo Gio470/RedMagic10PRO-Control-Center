@@ -29,7 +29,8 @@ Don't run it together with Redmagic Tools. Both control the fan and the lights.
 - **Triggers**: shoulder triggers as media and volume keys, with an optional tap-to-unlock.
 - **Game trigger mapping**: per-game L/R touch targets for portrait and landscape, with single touch, long press and rapid fire. Uses RedMagicOS's own trigger service.
 - **Haptics**: trigger feedback strength.
-- **Fan LED / Logo LED / Trigger LED**: colours and animations, previewed live.
+- **Fan LED / Logo LED / Trigger LED**: colours, animations and brightness, previewed live
+  (the preview doesn't show brightness).
 - **Game Mode**: fan and LED settings applied while a chosen game is open.
 - **Call lighting**: LEDs for incoming and connected calls; can pause the fan.
 - **Charging mode**: fan and LED behaviour while plugged in.
@@ -79,7 +80,7 @@ From 1.0.0. The look has changed since.
 ## Credits
 
 - **[austineyoung2000/Redmagic-Control-Center](https://github.com/austineyoung2000/Redmagic-Control-Center)**: the original project this grew from.
-- **[austineyoung2000/Redmagic-11-Toolbox](https://github.com/austineyoung2000/Redmagic-11-Toolbox)**: game trigger mapping, profile storage and vendor behaviour.
+- **[austineyoung2000/Redmagic-11-Toolbox](https://github.com/austineyoung2000/Redmagic-11-Toolbox)**: game trigger mapping, profile storage, vendor behaviour and the LED dimming method.
 - **[Gio470/FixRedMagicWindow](https://github.com/Gio470/FixRedMagicWindow)**: the floating window hooks.
 - **[RichardLuo0/global-icon-pack-android](https://github.com/RichardLuo0/global-icon-pack-android)**: the global icon pack.
 - **[Mahmud0808/ColorBlendr](https://github.com/Mahmud0808/ColorBlendr)**: system theme recolouring.

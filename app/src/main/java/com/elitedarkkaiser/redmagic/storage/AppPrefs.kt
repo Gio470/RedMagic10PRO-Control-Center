@@ -55,14 +55,17 @@ class AppPrefs(context: Context) {
         const val FAN_LED_ENABLED = "fan_led_enabled"
         const val FAN_LED_EFFECT = "fan_led_effect"
         const val FAN_LED_COLOR = "fan_led_color"
+        const val FAN_LED_BRIGHTNESS = "fan_led_brightness"
 
         const val LOGO_LED_ENABLED = "logo_led_enabled"
         const val LOGO_LED_EFFECT = "logo_led_effect"
         const val LOGO_LED_COLOR = "logo_led_color"
+        const val LOGO_LED_BRIGHTNESS = "logo_led_brightness"
 
         const val SHOULDER_LED_ENABLED = "shoulder_led_enabled"
         const val SHOULDER_LED_EFFECT = "shoulder_led_effect"
         const val SHOULDER_LED_COLOR = "shoulder_led_color"
+        const val SHOULDER_LED_BRIGHTNESS = "shoulder_led_brightness"
 
         const val PUMP_ENABLED = "pump_enabled"
         const val PUMP_PROFILE = "pump_profile"

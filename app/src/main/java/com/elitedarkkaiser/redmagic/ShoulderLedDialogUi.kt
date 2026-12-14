@@ -3,6 +3,7 @@ package com.elitedarkkaiser.redmagic
 import android.app.Activity
 import com.elitedarkkaiser.redmagic.state.LedState
 import com.elitedarkkaiser.redmagic.ui.Icons
+import com.elitedarkkaiser.redmagic.ui.LedBrightnessUi
 import com.elitedarkkaiser.redmagic.ui.LedZoneEditor
 import com.elitedarkkaiser.redmagic.ui.M3Dialog
 import com.elitedarkkaiser.redmagic.ui.phone3d.PhoneHero
@@ -20,6 +21,7 @@ internal object ShoulderLedDialogUi {
                 preview?.shoulderLed(state.copy(enabled = true))
                 onChanged(state)
             })
+            addView(LedBrightnessUi.block(activity, LedBrightness.Zone.TRIGGERS))
         }
         M3Dialog.show(activity, M3Dialog.scroll(activity, panel)).setOnDismissListener { onClosed() }
     }

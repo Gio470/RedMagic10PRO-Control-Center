@@ -36,6 +36,13 @@ object HardwareController {
 
     fun clearWriteLog() = synchronized(writeLog) { writeLog.clear() }
 
+    /** A line of its own in that log, for what explains writes that were not made. */
+    internal fun remark(text: String) {
+        val line = "${stamp()} NOTE       $text"
+        note(line)
+        android.util.Log.i("RedmagicWrite", line)
+    }
+
     private fun stamp(): String =
         java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ENGLISH)
             .format(java.util.Date())
@@ -92,7 +99,7 @@ object HardwareController {
             // Every write, recorded with what asked for it. Reading the code was not enough to find
             // what keeps switching the fan, so this says so outright.
             val ok = RootShell.exec(command)
-            val line = "${stamp()} ${if (ok) "WROTE" else "FAILED"}     key=$key  cmd=[$command]  " +
+            val line = "${stamp()} ${if (ok) "WROTE" else "FAILED"}     key=$key  cmd=[${shortened(command)}]  " +
                 "from=${callerTrace()}"
             note(line)
             android.util.Log.i("RedmagicWrite", line)
@@ -114,6 +121,10 @@ object HardwareController {
             }
         }
     }
+
+    /** A dimmed light is some hundreds of writes in one command, and the log is read by people. */
+    private fun shortened(command: String): String =
+        if (command.length <= 200) command else command.take(200) + "... (${command.length} characters)"
 
     /**
      * The first few frames of the call stack outside this object -- who asked for a write. Cheap
@@ -154,6 +165,7 @@ object HardwareController {
 
     private const val LED_EFFECT = "/sys/class/leds/aw22xxx_led/effect"
     private const val LED_CFG = "/sys/class/leds/aw22xxx_led/cfg"
+    private const val LED_REG = "/sys/class/leds/aw22xxx_led/reg"
 
     private const val SAR0_MODE = "/sys/class/leds/sar0/mode_operation"
     private const val SAR1_MODE = "/sys/class/leds/sar1/mode_operation"
@@ -292,15 +304,24 @@ object HardwareController {
         return set.pick(effectName)
     }
 
-    fun setFanLedEnabled(enabled: Boolean): Boolean {
-        return if (enabled) {
-            val on = fanLedValueFor("steady", 5)
-            execHardwareWrite("fan_led_enabled:true", "echo $on > $LED_EFFECT; echo 1 > $LED_CFG", FAN_LED_GROUP)
-                .also { if (it) PhoneLive.fanLedSet(LedState(true, "steady", 5)) }
-        } else {
-            execHardwareWrite("fan_led_enabled:false", "echo $FAN_LED_OFF_VALUE > $LED_EFFECT; echo 1 > $LED_CFG", FAN_LED_GROUP)
-                .also { if (it) PhoneLive.fanLedOff() }
+    /** The file the driver loads for an effect and colour: its fan_mode_addr table, in order. */
+    internal fun fanLedFile(effectName: String, color: Int): String {
+        val kind = when (effectName.lowercase()) {
+            "breathe" -> 1
+            "flashing" -> 2
+            "flow" -> 3
+            "burst" -> 4
+            else -> 0
         }
+        return "aw_fan${kind}_${fanLedValueFor(effectName, color).last()}.bin"
+    }
+
+    fun setFanLedEnabled(enabled: Boolean): Boolean {
+        if (enabled) return setFanLedEffect("steady", 5)
+        return synchronized(ledLock) {
+            execHardwareWrite("fan_led_enabled:false", "echo $FAN_LED_OFF_VALUE > $LED_EFFECT; echo 1 > $LED_CFG", FAN_LED_GROUP)
+                .also { if (it) lit.remove(LedBrightness.Zone.FAN) }
+        }.also { if (it) PhoneLive.fanLedOff() }
     }
 
     /**
@@ -321,16 +342,67 @@ object HardwareController {
         // nothing rather than lighting the wrong thing.
     )
 
-    fun setFanLedStockPreset(effectValue: String): Boolean {
+    fun setFanLedStockPreset(effectValue: String, keepLit: Boolean = false): Boolean {
         val color = FAN_LED_PRESET_COLORS[effectValue] ?: return false
-        return setFanLedEffect("flow", color)
+        return setFanLedEffect("flow", color, keepLit)
     }
 
-    /** Note what this does NOT do: write the fan's enable node. */
-    fun setFanLedEffect(effectName: String, color: Int): Boolean {
-        val value = fanLedValueFor(effectName, color)
-        return execHardwareWrite("fan_led:$effectName:$color", "echo $value > $LED_EFFECT; echo 1 > $LED_CFG", FAN_LED_GROUP)
-            .also { if (it) PhoneLive.fanLedSet(LedState(true, effectName, color)) }
+    /**
+     * Note what this does NOT do: write the fan's enable node.
+     *
+     * @param keepLit see [lightCommand].
+     */
+    fun setFanLedEffect(effectName: String, color: Int, keepLit: Boolean = false): Boolean {
+        val zone = LedBrightness.Zone.FAN
+        return synchronized(ledLock) {
+            val command = lightCommand(zone, fanLedValueFor(effectName, color), fanLedFile(effectName, color), keepLit)
+            execHardwareWrite("fan_led:$effectName:$color${command.suffix}", command.text, FAN_LED_GROUP)
+                .also { if (it) lit[zone] = command.full }
+        }.also { if (it) PhoneLive.fanLedSet(LedState(true, effectName, color)) }
+    }
+
+    /** What lights a zone: [text] to send now, and [full], which lights it from dark. */
+    private class LightCommand(val text: String, val full: String, val suffix: String)
+
+    /** What this process last lit each light with, for as long as it is lit. */
+    private val lit = ConcurrentHashMap<LedBrightness.Zone, String>()
+
+    /** Lights dimmed since the app started. Back at full they are sent whole too, not left to the driver. */
+    private val everDimmed = ConcurrentHashMap.newKeySet<LedBrightness.Zone>()
+    private val undimmable = ConcurrentHashMap.newKeySet<LedBrightness.Zone>()
+
+    /** Whether the last try at dimming [zone] fell back to full brightness. */
+    internal fun dimmingFailed(zone: LedBrightness.Zone): Boolean = zone in undimmable
+
+    /**
+     * Lights [zone] with the driver's program [value], which it loads from [file], at the zone's
+     * brightness. At full that is the driver's own write and nothing else. See [LedProgram] for the
+     * rest. A program that can't be read, or isn't laid out as expected, is lit at full instead.
+     *
+     * The driver sends the original as its effect node is written and is done when that write
+     * returns, so the dimmed one always lands after it. It does mean a moment at full brightness.
+     * With [keepLit] a light this process already has on is sent the dimmed program alone, and
+     * changes without that. RedMagicOS lights these too, and where it has switched one off since,
+     * the chip may be asleep: the original is sent first then, as from dark. Called with [ledLock] held: two programs sent at once would mix.
+     */
+    private fun lightCommand(
+        zone: LedBrightness.Zone, value: String, file: String, keepLit: Boolean
+    ): LightCommand {
+        val stock = "echo $value > $LED_EFFECT; echo 1 > $LED_CFG"
+        val level = LedBrightness.level(zone)
+        if (level == LedBrightness.FULL && zone !in everDimmed) return LightCommand(stock, stock, "")
+        val pairs = LedProgram.load(file)?.let { LedProgram.pairs(it, level) }
+        if (pairs == null) {
+            undimmable += zone
+            remark("$zone not dimmed: $file could not be read, or is not as expected")
+            return LightCommand(stock, stock, "")
+        }
+        undimmable -= zone
+        everDimmed += zone
+        val send = "for p in ${pairs.joinToString(" ") { "'$it'" }}; do echo \"\$p\"; done > $LED_REG"
+        val full = "$stock; $send"
+        val wakeIfOff = "case \"\$(cat $LED_EFFECT) \" in *' 0x00 '*|*' 0x02 '*|*' 0x03 '*) $stock;; esac"
+        return LightCommand(if (keepLit && lit.containsKey(zone)) "$wakeIfOff; $send" else full, full, ":$level%")
     }
 
     // The back logo is on the same aw22xxx chip. Its effect value is an index into the driver's
@@ -362,6 +434,12 @@ object HardwareController {
     internal fun logoLedValue(effectName: String, color: Int): String =
         "0x" + rearLedProgram(effectName, color).toString(16)
 
+    /** The logo's file for an effect and colour, or the triggers': the two are numbered alike. */
+    internal fun rearLedFile(family: String, effectName: String, color: Int): String {
+        val program = rearLedProgram(effectName, color)
+        return "$family${(program - 0x60) / 0x10}_${program % 0x10 + 1}.bin"
+    }
+
     // The shoulder triggers' lights have a table of their own, 0x1000 above the logo's: steady
     // loads aw_touch0_N from 0x1060, breathe aw_touch1_N from 0x1070 and flash aw_touch2_N from
     // 0x1080 (zte_led.ko touch_mode_addr). The stock programs hold the logo's eight colours in
@@ -377,8 +455,8 @@ object HardwareController {
         "0x" + (SHOULDER_LED_TABLE + rearLedProgram(effectName, color)).toString(16)
 
     /**
-     * What this process last set the triggers' lights to, null for off, and whether it has switched
-     * the logo off since it last lit it.
+     * Whether this process has switched the logo off since it last lit it. What it last set the
+     * triggers' lights to is in [lit].
      *
      * The driver lets the chip sleep once nothing is lit, and it counts a trigger program as the
      * logo's. Read from the driver, not seen on a phone: the logo's off would then put lit triggers
@@ -386,66 +464,76 @@ object HardwareController {
      * followed by what the other light needs. Until this process has written to a light it does not
      * know its state, and leaves it alone.
      */
-    @Volatile private var shoulderLedLit: String? = null
     @Volatile private var logoLedOff = false
 
-    /** One at a time, so that what a write is told of the other light is still true as it runs. */
-    private val rearLedLock = Any()
+    /**
+     * One light write at a time: what a write is told of the other lights is then still true as it
+     * runs, and no two programs are sent to the chip at once.
+     */
+    private val ledLock = Any()
 
     private const val LED_ALL_OFF_KEY = "led_all_off"
     private val LED_GROUPS = setOf(FAN_LED_GROUP, LOGO_LED_GROUP, SHOULDER_LED_GROUP)
 
     fun setLogoLedEnabled(enabled: Boolean): Boolean {
-        return if (enabled) {
-            synchronized(rearLedLock) {
-                execHardwareWrite("back_led_enabled:true", "echo ${logoLedValue("steady", 5)} > $LED_EFFECT; echo 1 > $LED_CFG", LOGO_LED_GROUP)
-                    .also { if (it) logoLedOff = false }
-            }.also { if (it) PhoneLive.logoLedSet(LedState(true, "steady", 5)) }
-        } else {
-            synchronized(rearLedLock) {
-                val triggers = shoulderLedLit?.let { "; echo $it > $LED_EFFECT" } ?: ""
-                execHardwareWrite("back_led_enabled:false", "echo $BACK_LED_OFF_VALUE > $LED_EFFECT$triggers; echo 1 > $LED_CFG", LOGO_LED_GROUP)
-                    .also { if (it) logoLedOff = true }
-            }.also { if (it) PhoneLive.logoLedOff() }
-        }
+        if (enabled) return setLogoLedEffect("steady", 5)
+        return synchronized(ledLock) {
+            val triggers = lit[LedBrightness.Zone.TRIGGERS] ?: "echo 1 > $LED_CFG"
+            execHardwareWrite("back_led_enabled:false", "echo $BACK_LED_OFF_VALUE > $LED_EFFECT; $triggers", LOGO_LED_GROUP)
+                .also {
+                    if (it) {
+                        logoLedOff = true
+                        lit.remove(LedBrightness.Zone.LOGO)
+                    }
+                }
+        }.also { if (it) PhoneLive.logoLedOff() }
     }
 
-    fun setLogoLedEffect(effectName: String, color: Int): Boolean {
-        val value = logoLedValue(effectName, color)
-        return synchronized(rearLedLock) {
-            execHardwareWrite("back_led:$effectName:$color", "echo $value > $LED_EFFECT; echo 1 > $LED_CFG", LOGO_LED_GROUP)
-                .also { if (it) logoLedOff = false }
+    fun setLogoLedEffect(effectName: String, color: Int, keepLit: Boolean = false): Boolean {
+        val zone = LedBrightness.Zone.LOGO
+        return synchronized(ledLock) {
+            val command = lightCommand(zone, logoLedValue(effectName, color),
+                rearLedFile("aw_cfg", effectName, color), keepLit)
+            execHardwareWrite("back_led:$effectName:$color${command.suffix}", command.text, LOGO_LED_GROUP)
+                .also {
+                    if (it) {
+                        logoLedOff = false
+                        lit[zone] = command.full
+                    }
+                }
         }.also { if (it) PhoneLive.logoLedSet(LedState(true, effectName, color)) }
     }
 
     /** On is the light's own default; a chosen look goes through [setShoulderLedEffect]. */
     fun setShoulderLedEnabled(enabled: Boolean): Boolean {
         if (enabled) return setShoulderLedEffect("breathe", 8)
-        return synchronized(rearLedLock) {
+        return synchronized(ledLock) {
             val logo = if (logoLedOff) "; echo $BACK_LED_OFF_VALUE > $LED_EFFECT" else ""
             execHardwareWrite("shoulder_led_enabled:false", "echo $SHOULDER_LED_OFF_VALUE > $LED_EFFECT$logo; echo 1 > $LED_CFG", SHOULDER_LED_GROUP)
-                .also { if (it) shoulderLedLit = null }
+                .also { if (it) lit.remove(LedBrightness.Zone.TRIGGERS) }
         }.also { if (it) PhoneLive.shoulderLedOff() }
     }
 
-    fun setShoulderLedEffect(effectName: String, color: Int): Boolean {
-        val value = shoulderLedValue(effectName, color)
-        return synchronized(rearLedLock) {
-            execHardwareWrite("shoulder_led:$effectName:$color", "echo $value > $LED_EFFECT; echo 1 > $LED_CFG", SHOULDER_LED_GROUP)
-                .also { if (it) shoulderLedLit = value }
+    fun setShoulderLedEffect(effectName: String, color: Int, keepLit: Boolean = false): Boolean {
+        val zone = LedBrightness.Zone.TRIGGERS
+        return synchronized(ledLock) {
+            val command = lightCommand(zone, shoulderLedValue(effectName, color),
+                rearLedFile("aw_touch", effectName, color), keepLit)
+            execHardwareWrite("shoulder_led:$effectName:$color${command.suffix}", command.text, SHOULDER_LED_GROUP)
+                .also { if (it) lit[zone] = command.full }
         }.also { if (it) PhoneLive.shoulderLedSet(LedState(true, effectName, color)) }
     }
 
     /** Fan, triggers and logo, the logo last: its off is the one that lets the chip sleep. */
     fun turnOffAllLeds(): Boolean {
-        return synchronized(rearLedLock) {
+        return synchronized(ledLock) {
             execHardwareWrite(
                 LED_ALL_OFF_KEY,
                 "echo $FAN_LED_OFF_VALUE > $LED_EFFECT; echo $SHOULDER_LED_OFF_VALUE > $LED_EFFECT; " +
                     "echo $BACK_LED_OFF_VALUE > $LED_EFFECT; echo 1 > $LED_CFG"
             ).also {
                 if (it) {
-                    shoulderLedLit = null
+                    lit.clear()
                     logoLedOff = true
                     // Whatever lit a light before this has been undone, so it is no repeat to light it again.
                     recentHardwareWrites.keys.removeAll { key ->

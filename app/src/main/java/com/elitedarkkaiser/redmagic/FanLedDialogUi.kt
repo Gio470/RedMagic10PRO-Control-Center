@@ -13,6 +13,7 @@ import com.elitedarkkaiser.redmagic.ui.M3Dialog
 import com.elitedarkkaiser.redmagic.ui.Choice
 import com.elitedarkkaiser.redmagic.ui.ChoiceGroup
 import com.elitedarkkaiser.redmagic.ui.Icons
+import com.elitedarkkaiser.redmagic.ui.LedBrightnessUi
 import com.elitedarkkaiser.redmagic.ui.LightingTabUi
 import com.elitedarkkaiser.redmagic.state.LedState
 import com.elitedarkkaiser.redmagic.ui.phone3d.PhoneHero
@@ -283,6 +284,7 @@ internal object FanLedDialogUi {
             addView(m3.insetGroup("Animation").apply {
                 addView(effectsRow)
             })
+            addView(LedBrightnessUi.block(activity, LedBrightness.Zone.FAN))
             addView(m3.insetGroup("Colour palette").apply {
                 addView(colorRow)
                 addView(colorRow2)
